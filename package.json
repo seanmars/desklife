@@ -6,7 +6,11 @@
     "build": "wails3 build",
     "dev:frontend": "pnpm --dir frontend dev",
     "build:frontend": "pnpm --dir frontend build",
-    "lint": "pnpm --dir frontend lint",
-    "type-check": "pnpm --dir frontend type-check"
+    "lint:frontend": "pnpm --dir frontend lint",
+    "type-check:frontend": "pnpm --dir frontend type-check",
+    "dev:pg": "pnpm --dir playground dev",
+    "build:pg": "pnpm --dir playground build",
+    "lint:pg": "pnpm --dir playground lint",
+    "type-check:pg": "pnpm --dir playground type-check"
   }
 }
