@@ -1,0 +1,12 @@
+{
+  "name": "desklife",
+  "private": true,
+  "scripts": {
+    "dev": "wails3 task dev",
+    "build": "wails3 build",
+    "dev:frontend": "pnpm --dir frontend dev",
+    "build:frontend": "pnpm --dir frontend build",
+    "lint": "pnpm --dir frontend lint",
+    "type-check": "pnpm --dir frontend type-check"
+  }
+}

@@ -2,6 +2,6 @@
 bin
 *.syso
 frontend/dist
-frontend/node_modules
+node_modules
 build/windows/nsis/MicrosoftEdgeWebview2Setup.exe
 .claude/

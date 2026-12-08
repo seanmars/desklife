@@ -33,10 +33,13 @@ frontend/src/widgets    桌面小工具
 | `wails3 package` | 產生 NSIS 安裝檔 |
 | `wails3 task check` | 產生 bindings,lint,type-check,單元測試 |
 | `wails3 task lint` / `typecheck` / `test` | 個別執行檢查 |
+| `pnpm install` | 在 root 安裝前端依賴 |
+| `pnpm dev` / `build` | 等同 `wails3 dev` / `wails3 build` |
+| `pnpm dev:frontend` / `build:frontend` / `lint` / `type-check` | 在 root 執行 `frontend/` 對應的 script |
 
 請用 `wails3 dev` 或 `wails3 build` 建置.直接 `go build` 不會嵌入 manifest,Win11 24H2 的桌布掛載會失敗.
 
 ## 設定與日誌位置
 
-- 設定檔:`%APPDATA%\com.desklife.app\config.json`
-- 日誌:`%LOCALAPPDATA%\com.desklife.app\logs\desklife.log`
+- 設定檔:`%APPDATA%\app.seanmars.desklife\config.json`
+- 日誌:`%LOCALAPPDATA%\app.seanmars.desklife\logs\desklife.log`
