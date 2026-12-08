@@ -8,12 +8,6 @@ export interface Bounds {
   maxZ: number
 }
 
-export interface Circle {
-  x: number
-  z: number
-  radius: number
-}
-
 export interface IsletPlacement {
   x: number
   z: number
@@ -24,9 +18,8 @@ export interface IsletLayoutOptions {
   rng: Rng
   bounds: Bounds
   isVisible: (x: number, z: number) => boolean
-  radiusAt: (x: number, z: number) => number
-  exclusion: Circle
-  extentFactor: number
+  isFree: (x: number, z: number, radius: number) => boolean
+  footprintRadius: () => number
   areaPerIslet: number
   maxIslets: number
 }
@@ -52,7 +45,7 @@ export function estimateVisibleArea(
 }
 
 export function layoutIslets(options: IsletLayoutOptions): IsletPlacement[] {
-  const { rng, bounds, isVisible, exclusion, extentFactor } = options
+  const { rng, bounds, isVisible, isFree } = options
   const area = estimateVisibleArea(bounds, isVisible)
   const target = clamp(Math.round(area / options.areaPerIslet), 0, options.maxIslets)
   const placed: IsletPlacement[] = []
@@ -66,12 +59,11 @@ export function layoutIslets(options: IsletLayoutOptions): IsletPlacement[] {
     const z = bounds.minZ + rng() * (bounds.maxZ - bounds.minZ)
     if (!isVisible(x, z)) continue
 
-    const radius = options.radiusAt(x, z)
-    const extent = radius * extentFactor
-    if (Math.hypot(x - exclusion.x, z - exclusion.z) < exclusion.radius + extent) continue
+    const radius = options.footprintRadius()
+    if (!isFree(x, z, radius)) continue
 
     const overlaps = placed.some(
-      (other) => Math.hypot(x - other.x, z - other.z) < (other.radius + radius) * extentFactor,
+      (other) => Math.hypot(x - other.x, z - other.z) < other.radius + radius,
     )
     if (!overlaps) placed.push({ x, z, radius })
   }

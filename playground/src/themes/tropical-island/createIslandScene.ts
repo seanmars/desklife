@@ -1,38 +1,48 @@
 import {
   ACESFilmicToneMapping,
   DirectionalLight,
-  Fog,
   HemisphereLight,
   MathUtils,
   PCFShadowMap,
   PerspectiveCamera,
   PMREMGenerator,
   Scene,
+  Vector2,
   Vector3,
+  type WebGLRenderTarget,
   WebGLRenderer,
 } from 'three'
 import { Sky } from 'three/addons/objects/Sky.js'
 
 import { CAMERA_FOV, createGroundVisibility, fitCameraDistance, placeCamera } from './camera'
-import { buildIslandGroup, type IslandGroup } from './islandGroup'
-import { createIsletSpec, ISLET_MAX_SHELF, MAIN_ISLAND } from './islands'
+import { createCloudShadows } from './cloudShadows'
+import { buildIslandGroup, type IslandAssets, type IslandGroup } from './islandGroup'
+import { createIsletSpec, MAIN_ISLAND } from './islands'
 import { layoutIslets } from './isletLayout'
 import { createTerrainNoise } from './noise'
-import { bakeDepthMap, createOcean } from './ocean'
+import { bakeCoastMap, createOcean } from './ocean'
 import { createRng, randomRange } from './random'
+import { createRiverMaterial } from './riverMesh'
+import { createRockModel, disposeRockModel } from './rockModel'
 import { createSwayUniforms } from './sway'
-import { createHeightField, type IslandSpec, islandExtent } from './terrain'
+import {
+  createHeightField,
+  createShoreField,
+  type IslandSpec,
+  islandClearance,
+  islandShallowExtent,
+} from './terrain'
 import { createTerrainMaterial } from './terrainMesh'
 import { createVegetationKit, disposeVegetationKit } from './vegetationModels'
 
 const WORLD_SEED = 20261208
 const SUN_ELEVATION = 40
-const SUN_AZIMUTH = 105
-const HAZE_COLOR = '#e6eff3'
+const SUN_AZIMUTH = 250
+const WIND_DIRECTION = new Vector2(0.8, 0.6)
 const MAX_FRAME_SECONDS = 0.1
 const REBUILD_DELAY_MS = 250
 const CAMERA_SWAY_YAW = MathUtils.degToRad(2.5)
-const ISLET_EXTENT_FACTOR = islandExtent({ ...MAIN_ISLAND, radius: 1, shelfWidth: ISLET_MAX_SHELF })
+const SHADOW_MAP_SIZE = 4096
 
 export interface IslandScene {
   resize(width: number, height: number): void
@@ -48,87 +58,93 @@ function sunDirection(): Vector3 {
   )
 }
 
-function createSky(sun: Vector3): Sky {
-  const sky = new Sky()
-  sky.scale.setScalar(18000)
-  const uniforms = sky.material.uniforms
-  uniforms.turbidity!.value = 1.6
-  uniforms.rayleigh!.value = 3
-  uniforms.mieCoefficient!.value = 0.003
-  uniforms.mieDirectionalG!.value = 0.82
-  uniforms.cloudCoverage!.value = 0.38
-  uniforms.cloudDensity!.value = 0.5
-  uniforms.cloudElevation!.value = 0.55
-  uniforms.sunPosition!.value.copy(sun)
-  return sky
-}
-
-function createSunLight(sun: Vector3): DirectionalLight {
-  const light = new DirectionalLight('#fff3dd', 3.2)
-  light.position.copy(sun).multiplyScalar(400)
-  light.castShadow = true
-  light.shadow.mapSize.set(2048, 2048)
-  const extent = islandExtent(MAIN_ISLAND)
-  Object.assign(light.shadow.camera, {
-    left: -extent,
-    right: extent,
-    top: extent,
-    bottom: -extent,
-    near: 10,
-    far: 1000,
-  })
-  light.shadow.bias = -0.0004
-  light.shadow.normalBias = 0.4
-  return light
-}
-
-export function createIslandScene(container: HTMLElement): IslandScene {
+function createRenderer(container: HTMLElement): WebGLRenderer {
   const renderer = new WebGLRenderer({ antialias: true, powerPreference: 'high-performance' })
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
   renderer.toneMapping = ACESFilmicToneMapping
   renderer.toneMappingExposure = 0.5
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = PCFShadowMap
+  renderer.shadowMap.autoUpdate = false
   renderer.domElement.style.display = 'block'
   renderer.domElement.style.width = '100%'
   renderer.domElement.style.height = '100%'
   container.appendChild(renderer.domElement)
+  return renderer
+}
 
+function createSkyEnvironment(renderer: WebGLRenderer, sun: Vector3): WebGLRenderTarget {
+  const sky = new Sky()
+  sky.scale.setScalar(10000)
+  sky.material.uniforms.turbidity!.value = 1.6
+  sky.material.uniforms.rayleigh!.value = 2.4
+  sky.material.uniforms.sunPosition!.value.copy(sun)
+  const skyScene = new Scene()
+  skyScene.add(sky)
+  const pmrem = new PMREMGenerator(renderer)
+  const environment = pmrem.fromScene(skyScene)
+  pmrem.dispose()
+  sky.geometry.dispose()
+  sky.material.dispose()
+  return environment
+}
+
+function createSunLight(): DirectionalLight {
+  const light = new DirectionalLight('#fff0d8', 4.6)
+  light.castShadow = true
+  light.shadow.mapSize.set(SHADOW_MAP_SIZE, SHADOW_MAP_SIZE)
+  light.shadow.bias = -0.0004
+  light.shadow.normalBias = 0.5
+  light.shadow.radius = 2
+  return light
+}
+
+function fitShadowToIslands(light: DirectionalLight, sun: Vector3, islands: IslandSpec[]): void {
+  const reach = Math.max(
+    ...islands.map((island) => Math.hypot(island.x, island.z) + islandShallowExtent(island)),
+  )
+  light.position.copy(sun).multiplyScalar(reach * 2)
+  Object.assign(light.shadow.camera, {
+    left: -reach,
+    right: reach,
+    top: reach,
+    bottom: -reach,
+    near: 1,
+    far: reach * 4,
+  })
+  light.shadow.camera.updateProjectionMatrix()
+}
+
+export function createIslandScene(container: HTMLElement): IslandScene {
+  const renderer = createRenderer(container)
   const scene = new Scene()
-  scene.fog = new Fog(HAZE_COLOR, 400, 3000)
-  const camera = new PerspectiveCamera(CAMERA_FOV, 1, 1, 25000)
+  const camera = new PerspectiveCamera(CAMERA_FOV, 1, 1, 5000)
   const islandCenter = new Vector3(MAIN_ISLAND.x, 0, MAIN_ISLAND.z)
   let cameraDistance = fitCameraDistance(MAIN_ISLAND.radius, 1)
 
   const sun = sunDirection()
-  const sky = createSky(sun)
-  const pmrem = new PMREMGenerator(renderer)
-  const envScene = new Scene()
-  envScene.add(sky)
-  const environment = pmrem.fromScene(envScene).texture
-  scene.environment = environment
-  scene.environmentIntensity = 0.6
-  scene.add(sky)
+  const environment = createSkyEnvironment(renderer, sun)
+  scene.environment = environment.texture
+  scene.environmentIntensity = 0.26
 
-  const sunLight = createSunLight(sun)
+  const sunLight = createSunLight()
   scene.add(sunLight, sunLight.target)
-  scene.add(new HemisphereLight('#cdeeff', '#4a6b3a', 0.35))
+  scene.add(new HemisphereLight('#cdeeff', '#4a6b3a', 0.45))
 
   const noise = createTerrainNoise(createRng(WORLD_SEED))
   const sway = createSwayUniforms()
-  const kit = createVegetationKit(sway)
-  const terrainMaterial = createTerrainMaterial()
-  const mainGroup = buildIslandGroup(
-    [MAIN_ISLAND],
-    noise,
-    createRng(WORLD_SEED + 1),
-    terrainMaterial,
-    kit,
-  )
+  const assets: IslandAssets = {
+    terrainMaterial: createTerrainMaterial(sway.uTime),
+    riverMaterial: createRiverMaterial(sway.uTime),
+    vegetation: createVegetationKit(sway),
+    rock: createRockModel(),
+  }
+  const mainGroup = buildIslandGroup([MAIN_ISLAND], noise, createRng(WORLD_SEED + 1), assets, sun)
   scene.add(mainGroup.group)
 
-  const ocean = createOcean(sun)
-  scene.add(ocean.mesh)
+  const ocean = createOcean(sun, WIND_DIRECTION)
+  const cloudShadows = createCloudShadows(WIND_DIRECTION)
+  scene.add(ocean.mesh, cloudShadows.mesh)
 
   let isletGroup: IslandGroup | null = null
   let rebuildTimer = 0
@@ -148,10 +164,9 @@ export function createIslandScene(container: HTMLElement): IslandScene {
         minZ: islandCenter.z - halfSize,
         maxZ: islandCenter.z + halfSize,
       },
-      isVisible: createGroundVisibility(camera, 0.8),
-      radiusAt: () => randomRange(rng, 6, 13),
-      exclusion: { x: MAIN_ISLAND.x, z: MAIN_ISLAND.z, radius: islandExtent(MAIN_ISLAND) },
-      extentFactor: ISLET_EXTENT_FACTOR,
+      isVisible: createGroundVisibility(camera, 0.82),
+      isFree: (x, z, radius) => islandClearance(MAIN_ISLAND, x, z) > radius,
+      footprintRadius: () => randomRange(rng, 16, 30),
       areaPerIslet: 40000,
       maxIslets: 6,
     })
@@ -161,23 +176,22 @@ export function createIslandScene(container: HTMLElement): IslandScene {
   function rebuildIslets(): void {
     isletGroup?.dispose()
     const islets = layoutIsletSpecs()
-    isletGroup = buildIslandGroup(islets, noise, createRng(WORLD_SEED + 3), terrainMaterial, kit)
+    isletGroup = buildIslandGroup(islets, noise, createRng(WORLD_SEED + 3), assets, sun)
     scene.add(isletGroup.group)
-    const allIslands = [MAIN_ISLAND, ...islets]
-    ocean.setDepthMap(bakeDepthMap(allIslands, createHeightField(allIslands, noise)))
+    const islands = [MAIN_ISLAND, ...islets]
+    ocean.setCoastMap(
+      bakeCoastMap(islands, createHeightField(islands, noise), createShoreField(islands, noise)),
+    )
+    fitShadowToIslands(sunLight, sun, islands)
+    renderer.shadowMap.needsUpdate = true
     if (paused) render()
-  }
-
-  function updateCamera(): void {
-    const yaw = Math.sin(elapsed * 0.05) * CAMERA_SWAY_YAW
-    placeCamera(camera, islandCenter, cameraDistance, yaw)
   }
 
   function render(): void {
     ocean.setTime(elapsed)
+    cloudShadows.setTime(elapsed)
     sway.uTime.value = elapsed
-    sky.material.uniforms.time!.value = elapsed
-    updateCamera()
+    placeCamera(camera, islandCenter, cameraDistance, Math.sin(elapsed * 0.05) * CAMERA_SWAY_YAW)
     renderer.render(scene, camera)
   }
 
@@ -194,9 +208,6 @@ export function createIslandScene(container: HTMLElement): IslandScene {
     camera.aspect = width / height
     camera.updateProjectionMatrix()
     cameraDistance = fitCameraDistance(MAIN_ISLAND.radius, camera.aspect)
-    const fog = scene.fog as Fog
-    fog.near = cameraDistance * 2
-    fog.far = cameraDistance * 14
     window.clearTimeout(rebuildTimer)
     if (isletGroup) {
       rebuildTimer = window.setTimeout(rebuildIslets, REBUILD_DELAY_MS)
@@ -218,12 +229,12 @@ export function createIslandScene(container: HTMLElement): IslandScene {
     isletGroup?.dispose()
     mainGroup.dispose()
     ocean.dispose()
-    disposeVegetationKit(kit)
-    terrainMaterial.dispose()
-    sky.geometry.dispose()
-    sky.material.dispose()
+    cloudShadows.dispose()
+    disposeVegetationKit(assets.vegetation)
+    disposeRockModel(assets.rock)
+    assets.terrainMaterial.dispose()
+    assets.riverMaterial.dispose()
     environment.dispose()
-    pmrem.dispose()
     renderer.dispose()
     renderer.domElement.remove()
   }
