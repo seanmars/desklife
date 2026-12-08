@@ -10,7 +10,7 @@ import (
 )
 
 const (
-	AppIdentifier = "com.desklife.app"
+	AppIdentifier = "app.seanmars.desklife"
 	fileName      = "config.json"
 )
 

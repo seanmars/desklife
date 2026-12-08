@@ -8,7 +8,7 @@
   IgnorableNamespaces="uap3">
   
   <Identity 
-    Name="com.desklife.app"
+    Name="app.seanmars.desklife"
     Publisher="CN=DeskLife"
     Version="0.1.0.0" 
     ProcessorArchitecture="x64" />
@@ -29,7 +29,7 @@
   </Resources>
   
   <Applications>
-    <Application Id="com.desklife.app" Executable="desklife.exe" EntryPoint="Windows.FullTrustApplication">
+    <Application Id="app.seanmars.desklife" Executable="desklife.exe" EntryPoint="Windows.FullTrustApplication">
       <uap:VisualElements
         DisplayName="DeskLife"
         Description="DeskLife - WebView2 Live Desktop Wallpaper"

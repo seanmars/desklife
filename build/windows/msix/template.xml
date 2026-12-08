@@ -25,7 +25,7 @@
         </Capabilities>
         <Applications>
             <Application
-                Id="com.desklife.app"
+                Id="app.seanmars.desklife"
                 Description="DeskLife - WebView2 Live Desktop Wallpaper"
                 DisplayName="DeskLife"
                 ExecutableName="desklife.exe"
