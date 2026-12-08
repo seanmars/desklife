@@ -13,7 +13,7 @@
       />
     </dependentAssembly>
   </dependency>
-  <!-- 宣告支援 Windows 7–11：Win11 24H2+ 分層子視窗 (WS_EX_LAYERED + WS_CHILD) 必須有此宣告 -->
+  <!-- Win11 24H2+ layered child windows (WS_EX_LAYERED + WS_CHILD) require the Windows 8+ supportedOS entries. Keep this file ASCII-only: rc.exe re-encodes non-ASCII text with the system code page. -->
   <compatibility xmlns="urn:schemas-microsoft-com:compatibility.v1">
     <application>
       <!-- Windows 10 / 11 -->
