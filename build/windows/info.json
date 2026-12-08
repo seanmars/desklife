@@ -1,0 +1,15 @@
+{
+	"fixed": {
+		"file_version": "0.1.0"
+	},
+	"info": {
+		"0409": {
+			"ProductVersion": "0.1.0",
+			"CompanyName": "DeskLife",
+			"FileDescription": "DeskLife - WebView2 Live Desktop Wallpaper",
+			"LegalCopyright": "Copyright (c) 2026 DeskLife",
+			"ProductName": "DeskLife",
+			"Comments": "DeskLife"
+		}
+	}
+}

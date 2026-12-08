@@ -1,14 +1,6 @@
-# Dependencies
-node_modules/
-
-# Frontend build output
-dist/
-
-# Tauri / Rust build artifacts
-src-tauri/target/
-src-tauri/gen/
-
-# Logs & OS files
-*.log
-.DS_Store
-Thumbs.db
+.task
+bin
+*.syso
+frontend/dist
+frontend/node_modules
+build/windows/nsis/MicrosoftEdgeWebview2Setup.exe
