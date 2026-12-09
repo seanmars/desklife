@@ -3,8 +3,9 @@ import { daylight, seasonOf } from './clock'
 import { lerp, smoothstep } from './math'
 import { drawSprite, PLACE_SPRITE } from './renderStatic'
 import type { Simulation } from './simulation'
-import type { Effect, EffectKind } from './simTypes'
+import type { Effect, EffectKind, WeatherKind } from './simTypes'
 import { cellCenter, isTradePlace, type SpriteName } from './types'
+import { drawCloudShape, type CloudTone } from './cloudShapes'
 import { createUnitAnimator } from './unitAnimation'
 import { applyWorldTransform, type Viewport } from './view'
 
@@ -29,7 +30,7 @@ interface Cloud {
   size: number
   alpha: number
   fade: number
-  flip: boolean
+  image: HTMLCanvasElement
 }
 
 interface Drop {
@@ -44,6 +45,11 @@ interface Flash {
   strength: number
 }
 
+function cloudTone(weather: WeatherKind): CloudTone {
+  if (weather === 'storm') return 'storm'
+  return weather === 'rain' || weather === 'snow' ? 'rain' : 'fair'
+}
+
 const CLOUDS_BY_WEATHER = { clear: 2, cloudy: 9, rain: 11, storm: 13, snow: 9, fog: 5 }
 
 export interface DynamicLayer {
@@ -55,6 +61,8 @@ export interface DynamicLayer {
     now: number,
     dt: number,
     hoverId: number | null,
+    /** 模擬倍率.雲跟著模擬時間移動,不是跟著真實時間. */
+    speed: number,
   ): void
 }
 
@@ -80,10 +88,10 @@ export function createDynamicLayer(sprites: Sprites): DynamicLayer {
       clouds.push({
         x: Math.random() * world.width,
         y: Math.random() * world.height,
-        size: 7 + Math.random() * 8,
+        size: 12 + Math.random() * 14,
         alpha: 0,
         fade: 1,
-        flip: Math.random() < 0.5,
+        image: drawCloudShape(Math.floor(Math.random() * 2 ** 31), cloudTone(state.weather.kind)),
       })
     }
     let visible = 0
@@ -286,23 +294,9 @@ export function createDynamicLayer(sprites: Sprites): DynamicLayer {
   }
 
   function drawClouds(ctx: CanvasRenderingContext2D): void {
-    const image = sprites.get('cloud')
     for (const cloud of clouds) {
-      ctx.globalAlpha = cloud.alpha * 0.35
-      ctx.fillStyle = 'rgb(60,40,25)'
-      ctx.beginPath()
-      ctx.ellipse(
-        cloud.x + 1.5,
-        cloud.y + 2.5,
-        cloud.size * 0.4,
-        cloud.size * 0.18,
-        0,
-        0,
-        Math.PI * 2,
-      )
-      ctx.fill()
       ctx.globalAlpha = cloud.alpha
-      drawSprite(ctx, image, cloud.x, cloud.y, cloud.size, cloud.flip)
+      drawSprite(ctx, cloud.image, cloud.x, cloud.y, cloud.size)
     }
     ctx.globalAlpha = 1
   }
@@ -446,8 +440,8 @@ export function createDynamicLayer(sprites: Sprites): DynamicLayer {
       for (const fx of newEffects) effects.push({ ...fx, born: now })
       if (effects.length > 80) effects = effects.slice(-80)
     },
-    draw(ctx, sim, view, now, dt, hoverId) {
-      updateClouds(sim, dt)
+    draw(ctx, sim, view, now, dt, hoverId, speed) {
+      updateClouds(sim, dt * speed)
       applyWorldTransform(ctx, view)
       drawWorldState(ctx, sim, now)
       drawEntities(ctx, sim, now, dt, hoverId)

@@ -290,100 +290,6 @@ const DRAW: Record<string, Draw> = {
       line(ctx, [x - 10, y - 4], [x, y + 2], [x + 10, y - 4])
     }
   },
-  compass(ctx) {
-    ctx.lineWidth = 2
-    ctx.beginPath()
-    ctx.arc(64, 64, 44, 0, Math.PI * 2)
-    ctx.stroke()
-    ctx.beginPath()
-    ctx.arc(64, 64, 38, 0, Math.PI * 2)
-    ctx.stroke()
-    for (let i = 0; i < 8; i++) {
-      const a = (i * Math.PI) / 4 - Math.PI / 2
-      const long = i % 2 === 0 ? 58 : 34
-      const side = a + Math.PI / 2
-      shape(
-        ctx,
-        [
-          [64 + Math.cos(a) * long, 64 + Math.sin(a) * long],
-          [64 + Math.cos(side) * 7, 64 + Math.sin(side) * 7],
-          [64, 64],
-        ],
-        i % 2 === 0 ? '#5a3c26' : '#d9c29a',
-      )
-      shape(
-        ctx,
-        [
-          [64 + Math.cos(a) * long, 64 + Math.sin(a) * long],
-          [64 - Math.cos(side) * 7, 64 - Math.sin(side) * 7],
-          [64, 64],
-        ],
-        PAPER,
-      )
-    }
-    ctx.fillStyle = INK
-    ctx.font = 'bold 14px Georgia, serif'
-    ctx.textAlign = 'center'
-    ctx.fillText('N', 64, 12)
-  },
-  banner(ctx) {
-    const w = ctx.canvas.width
-    shape(
-      ctx,
-      [
-        [4, 26],
-        [44, 26],
-        [44, 76],
-        [4, 76],
-        [20, 51],
-      ],
-      '#d9c29a',
-    )
-    shape(
-      ctx,
-      [
-        [w - 4, 26],
-        [w - 44, 26],
-        [w - 44, 76],
-        [w - 4, 76],
-        [w - 20, 51],
-      ],
-      '#d9c29a',
-    )
-    shape(ctx, [
-      [30, 14],
-      [w - 30, 14],
-      [w - 30, 66],
-      [30, 66],
-    ])
-  },
-  cloud(ctx) {
-    // 先描邊再填色,只留下聯集的外輪廓.
-    const puffs = [
-      [34, 76, 20],
-      [58, 60, 26],
-      [86, 66, 22],
-      [104, 80, 15],
-      [62, 84, 22],
-    ] as const
-    const path = new Path2D()
-    for (const [x, y, r] of puffs) {
-      path.moveTo(x + r, y)
-      path.arc(x, y, r, 0, Math.PI * 2)
-    }
-    ctx.lineWidth = 5
-    ctx.strokeStyle = 'rgba(90,62,40,0.75)'
-    ctx.stroke(path)
-    ctx.fillStyle = '#f7efdd'
-    ctx.fill(path)
-    ctx.lineWidth = 2
-    ctx.strokeStyle = 'rgba(90,62,40,0.35)'
-    for (const [x, y, r] of puffs.slice(0, 3)) {
-      ctx.beginPath()
-      ctx.arc(x, y + 4, r * 0.7, Math.PI * 0.15, Math.PI * 0.6)
-      ctx.stroke()
-    }
-  },
   icon_battle(ctx) {
     ctx.lineWidth = 8
     line(ctx, [26, 26], [102, 102])
@@ -501,7 +407,7 @@ function drawParchment(): HTMLCanvasElement {
 
 export function drawFallback(name: string): HTMLCanvasElement {
   if (name === 'parchment') return drawParchment()
-  const [element, ctx] = name === 'banner' ? canvas(512, 90) : canvas()
+  const [element, ctx] = canvas()
   const draw = DRAW[name]
   if (draw) draw(ctx)
   else ellipse(ctx, 64, 64, 30, 30)

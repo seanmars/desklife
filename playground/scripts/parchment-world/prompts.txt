@@ -32,9 +32,6 @@ horse|a single wild horse standing, side view, facing right
 sheep|a single woolly sheep standing, side view, facing right
 boar|a single wild boar with tusks, side view, facing right
 birds|a small flock of five birds flying in a loose V formation
-compass|an ornate antique compass rose with eight points and a fleur-de-lis north marker
-banner|a long blank horizontal scroll ribbon banner with curled ends, completely empty, no letters
-cloud|a stylized puffy cloud drawn in the antique map style with curly outlines
 icon_battle|two crossed swords
 icon_trade|a small leather coin purse with a few gold coins
 icon_tame|a coiled rope lasso

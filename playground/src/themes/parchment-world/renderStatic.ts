@@ -11,7 +11,7 @@ import {
   type SpriteName,
   type World,
 } from './types'
-import { applyWorldTransform, toScreen, toWorld, type Viewport } from './view'
+import { applyWorldTransform, toScreen, type Viewport } from './view'
 
 const INK: [number, number, number] = [72, 48, 30]
 const FONT = '"Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif'
@@ -324,27 +324,6 @@ function drawRoads(ctx: CanvasRenderingContext2D, world: World, scale: number): 
   ctx.restore()
 }
 
-function drawRhumbLines(
-  ctx: CanvasRenderingContext2D,
-  center: Point,
-  world: World,
-  scale: number,
-): void {
-  ctx.save()
-  ctx.strokeStyle = 'rgba(90,60,35,0.12)'
-  ctx.lineWidth = 1 / scale
-  ctx.setLineDash([0.6, 0.5])
-  const reach = Math.hypot(world.width, world.height) * 1.2
-  for (let i = 0; i < 16; i++) {
-    const angle = (i / 16) * Math.PI * 2
-    ctx.beginPath()
-    ctx.moveTo(center.x, center.y)
-    ctx.lineTo(center.x + Math.cos(angle) * reach, center.y + Math.sin(angle) * reach)
-    ctx.stroke()
-  }
-  ctx.restore()
-}
-
 function drawWorldSprites(ctx: CanvasRenderingContext2D, world: World, sprites: Sprites): void {
   const items: { y: number; draw: () => void }[] = []
   for (const d of world.decor) {
@@ -444,72 +423,6 @@ function drawLabels(ctx: CanvasRenderingContext2D, world: World, view: Viewport)
   }
 }
 
-/** 挑出可見範圍中水最多的角落放羅盤. */
-export function compassAnchor(world: World, view: Viewport): Point {
-  const size = Math.min(view.height * 0.2, 210 * view.dpr)
-  const margin = size * 0.75
-  const corners = [
-    { x: view.width - margin, y: view.height - margin },
-    { x: margin, y: view.height - margin },
-    { x: view.width - margin, y: margin + size * 0.3 },
-    { x: margin, y: margin + size * 0.3 },
-  ]
-  let best = corners[0]!
-  let bestWater = -1
-  for (const corner of corners) {
-    let water = 0
-    for (let dy = -2; dy <= 2; dy++) {
-      for (let dx = -2; dx <= 2; dx++) {
-        const p = toWorld(view, { x: corner.x + (dx * size) / 4, y: corner.y + (dy * size) / 4 })
-        const cx = clamp(Math.floor(p.x), 0, world.width - 1)
-        const cy = clamp(Math.floor(p.y), 0, world.height - 1)
-        if (isWater(BIOMES[world.biome[cy * world.width + cx]!]!)) water++
-      }
-    }
-    if (water > bestWater) {
-      bestWater = water
-      best = corner
-    }
-  }
-  return best
-}
-
-function drawCartouche(
-  ctx: CanvasRenderingContext2D,
-  world: World,
-  view: Viewport,
-  sprites: Sprites,
-  compass: Point,
-): void {
-  const size = Math.min(view.height * 0.2, 210 * view.dpr)
-  const rose = sprites.get('compass')
-  const ratio = size / Math.max(rose.width, rose.height)
-  ctx.globalAlpha = 0.9
-  ctx.drawImage(
-    rose,
-    compass.x - (rose.width * ratio) / 2,
-    compass.y - (rose.height * ratio) / 2,
-    rose.width * ratio,
-    rose.height * ratio,
-  )
-  ctx.globalAlpha = 1
-
-  const banner = sprites.get('banner')
-  const bw = Math.min(view.width * 0.36, 640 * view.dpr)
-  const bh = (banner.height / banner.width) * bw
-  const bx = (view.width - bw) / 2
-  const by = 10 * view.dpr
-  ctx.drawImage(banner, bx, by, bw, bh)
-  const fontPx = Math.min(bh * 0.3, 40 * view.dpr)
-  ctx.font = `italic 600 ${Math.round(fontPx)}px ${FONT}`
-  ctx.textAlign = 'center'
-  ctx.textBaseline = 'middle'
-  ctx.fillStyle = 'rgb(96,40,26)'
-  ctx.strokeStyle = 'rgba(240,227,196,0.6)'
-  ctx.lineWidth = 2 * view.dpr
-  drawText(ctx, world.name, view.width / 2, by + bh * 0.47, 0)
-}
-
 function drawVignette(ctx: CanvasRenderingContext2D, view: Viewport): void {
   const { width: w, height: h } = view
   const radial = ctx.createRadialGradient(
@@ -548,15 +461,12 @@ export function renderStaticMap(world: World, view: Viewport, sprites: Sprites):
   ctx.imageSmoothingQuality = 'high'
   drawParchment(ctx, view, sprites, world)
   drawTerrainPixels(ctx, world, view)
-  const compass = compassAnchor(world, view)
   applyWorldTransform(ctx, view)
-  drawRhumbLines(ctx, toWorld(view, compass), world, view.scale)
   drawRivers(ctx, world, view.scale)
   drawRoads(ctx, world, view.scale)
   drawWorldSprites(ctx, world, sprites)
   ctx.setTransform(1, 0, 0, 1, 0, 0)
   drawLabels(ctx, world, view)
-  drawCartouche(ctx, world, view, sprites, compass)
   drawVignette(ctx, view)
   return canvas
 }

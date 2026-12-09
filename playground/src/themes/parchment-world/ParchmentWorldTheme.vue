@@ -12,7 +12,8 @@ import { randomSeed } from './random'
 
 const props = withDefaults(defineProps<{ paused?: boolean }>(), { paused: false })
 
-const SPEEDS = [1, 4, 16, 64]
+const MIN_SPEED = 1
+const MAX_SPEED = 64
 
 const containerRef = ref<HTMLDivElement | null>(null)
 const canvasRef = ref<HTMLCanvasElement | null>(null)
@@ -170,16 +171,17 @@ function onPointerLeave(): void {
         >
           {{ userPaused ? 'Resume' : 'Pause' }}
         </button>
-        <button
-          v-for="value in SPEEDS"
-          :key="value"
-          type="button"
-          class="pw-btn"
-          :class="{ 'pw-btn--on': !userPaused && speed === value }"
-          @click="setSpeed(value)"
-        >
-          {{ value }}×
-        </button>
+        <input
+          class="pw-range"
+          type="range"
+          aria-label="Speed multiplier"
+          :min="MIN_SPEED"
+          :max="MAX_SPEED"
+          step="0.5"
+          :value="speed"
+          @input="setSpeed(Number(($event.target as HTMLInputElement).value))"
+        />
+        <span class="pw-speed">{{ speed.toFixed(1) }}×</span>
       </div>
 
       <div class="pw-row">
@@ -245,8 +247,8 @@ function onPointerLeave(): void {
 
 .pw-toggle {
   position: absolute;
-  top: 14px;
-  left: 14px;
+  right: 14px;
+  bottom: 14px;
   z-index: 2;
   padding: 4px 12px;
   border: 1px solid #7a5a3a;
@@ -262,8 +264,8 @@ function onPointerLeave(): void {
 
 .pw-panel {
   position: absolute;
-  top: 48px;
-  left: 14px;
+  right: 14px;
+  bottom: 48px;
   z-index: 1;
   display: flex;
   flex-direction: column;
@@ -298,6 +300,7 @@ function onPointerLeave(): void {
 .pw-row {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 6px;
 }
 
@@ -320,6 +323,19 @@ function onPointerLeave(): void {
   color: #3b2a1a;
   font: inherit;
   cursor: pointer;
+}
+
+.pw-range {
+  flex: 1;
+  min-width: 0;
+  accent-color: #7a4a2a;
+  cursor: pointer;
+}
+
+.pw-speed {
+  min-width: 3.2em;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 
 .pw-btn:hover {
@@ -367,8 +383,10 @@ function onPointerLeave(): void {
   display: flex;
   flex-direction: column;
   gap: 5px;
+  max-height: 180px;
   margin: 0;
-  padding: 0;
+  padding: 0 4px 0 0;
+  overflow-y: auto;
   list-style: none;
   line-height: 1.35;
 }

@@ -137,7 +137,7 @@ export function createParchmentWorld(
       dynamic.addEffects(sim.drainEffects(), seconds)
       ctx.setTransform(1, 0, 0, 1, 0, 0)
       ctx.drawImage(staticLayer, 0, 0, view.width, view.height)
-      dynamic.draw(ctx, sim, view, seconds, paused ? 0 : dt, hoverId)
+      dynamic.draw(ctx, sim, view, seconds, paused ? 0 : dt, hoverId, speed)
     } else if (view) {
       ctx.setTransform(1, 0, 0, 1, 0, 0)
       ctx.fillStyle = '#e8d6b0'
