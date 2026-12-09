@@ -3,7 +3,7 @@
 set -u
 HERE="$(cd "$(dirname "$0")" && pwd)"
 OUT="$(cd "$HERE/../../res/ParchmentWorld" && pwd -W 2>/dev/null || pwd)"
-STYLE="hand-drawn antique fantasy map illustration, sepia brown ink line art with fine cross-hatching, engraved parchment map style, one isolated subject centered with generous margin, on a pure flat white background, no text, no letters, no border, no frame, no background scenery"
+STYLE="hand-drawn antique fantasy map illustration, sepia brown ink line art with fine cross-hatching, engraved parchment map style, one isolated subject centered with generous margin, on a fully transparent background (PNG with alpha channel, every pixel outside the subject fully transparent), the inside of the subject filled with opaque off-white paper color, no white backdrop, no checkerboard pattern, no drop shadow, no text, no letters, no border, no frame, no background scenery"
 PARCHMENT="a flat seamless antique parchment paper texture filling the entire frame, warm light beige and tan, subtle mottled stains, faint fibers, evenly lit, no drawings, no text, no border, no edges, no vignette"
 # quota 用完時建立這個檔案,其餘的工作看到它就不再呼叫 agy.
 STOP="$(mktemp -u)"
