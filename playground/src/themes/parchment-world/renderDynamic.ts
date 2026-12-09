@@ -3,9 +3,9 @@ import { daylight, seasonOf } from './clock'
 import { lerp, smoothstep } from './math'
 import { drawSprite, PLACE_SPRITE } from './renderStatic'
 import type { Simulation } from './simulation'
-import type { Effect, EffectKind, Entity } from './simTypes'
-import { SPECIES } from './species'
+import type { Effect, EffectKind } from './simTypes'
 import { cellCenter, isTradePlace, type SpriteName } from './types'
+import { createUnitAnimator } from './unitAnimation'
 import { applyWorldTransform, type Viewport } from './view'
 
 const FX_LIFE = 2.6
@@ -44,30 +44,6 @@ interface Flash {
   strength: number
 }
 
-export interface EntityLook {
-  sprite: SpriteName
-  size: number
-}
-
-export function entityLook(e: Entity): EntityLook {
-  switch (e.kind) {
-    case 'caravan':
-      return { sprite: 'caravan', size: 3.2 }
-    case 'party':
-      return { sprite: 'party', size: 3 }
-    case 'bandits':
-      return { sprite: 'bandits', size: 2.8 }
-    case 'ship':
-      return { sprite: 'ship', size: 3.8 }
-    case 'dragon':
-      return { sprite: 'dragon', size: 7 }
-    case 'serpent':
-      return { sprite: 'sea_serpent', size: 4.6 }
-    case 'animal':
-      return { sprite: SPECIES[e.species].sprite, size: SPECIES[e.species].size * 1.5 }
-  }
-}
-
 const CLOUDS_BY_WEATHER = { clear: 2, cloudy: 9, rain: 11, storm: 13, snow: 9, fog: 5 }
 
 export interface DynamicLayer {
@@ -83,6 +59,7 @@ export interface DynamicLayer {
 }
 
 export function createDynamicLayer(sprites: Sprites): DynamicLayer {
+  const animator = createUnitAnimator(sprites)
   let effects: ActiveEffect[] = []
   let clouds: Cloud[] = []
   const drops: Drop[] = []
@@ -129,51 +106,21 @@ export function createDynamicLayer(sprites: Sprites): DynamicLayer {
     ctx: CanvasRenderingContext2D,
     sim: Simulation,
     now: number,
+    dt: number,
     hoverId: number | null,
   ): void {
     const night = 1 - daylight(sim.state.time)
-    const sorted = [...sim.state.entities].sort((a, b) => a.y - b.y)
-    for (const e of sorted) {
-      const look = entityLook(e)
-      const flying = e.kind === 'dragon'
-      const fighting = e.battleId !== null
-      const bob = e.moving ? Math.abs(Math.sin(now * 9 + e.id)) * 0.12 : 0
-      const shake = fighting ? Math.sin(now * 30 + e.id) * 0.08 : 0
-      const lift = flying ? 2.2 + Math.sin(now * 2 + e.id) * 0.3 : 0
-      const x = e.x + shake
-      const y = e.y + 0.4
-
-      ctx.fillStyle = flying ? 'rgba(50,30,15,0.18)' : 'rgba(50,30,15,0.22)'
-      ctx.beginPath()
-      ctx.ellipse(x, y, look.size * (flying ? 0.35 : 0.3), look.size * 0.08, 0, 0, Math.PI * 2)
-      ctx.fill()
-
-      if (e.state === 'camp') drawCampfire(ctx, x + 0.8 * e.facing, y, now, night)
-      if (e.kind === 'ship' && e.state === 'docked') ctx.globalAlpha = 0.85
-      drawSprite(ctx, sprites.get(look.sprite), x, y - bob - lift, look.size, e.facing < 0)
-      ctx.globalAlpha = 1
-
+    const weather = sim.state.weather.kind
+    for (const { entity: e, x, y } of animator.update(sim.state.entities, now, dt)) {
+      if (e.state === 'camp') drawCampfire(ctx, x + 0.9 * e.facing, y + 0.4, now, night)
+      animator.draw(ctx, e, now, weather, e.id === hoverId)
       if (e.kind === 'party') {
         const icon =
           e.state === 'taming' ? 'icon_tame' : e.state === 'exploring' ? 'icon_treasure' : null
-        if (icon)
-          drawSprite(
-            ctx,
-            sprites.get(icon),
-            x,
-            y - look.size - 0.2 - Math.abs(Math.sin(now * 3)) * 0.3,
-            0.9,
-          )
-      }
-      if (e.id === hoverId) {
-        ctx.save()
-        ctx.strokeStyle = 'rgba(120,30,20,0.85)'
-        ctx.lineWidth = 0.08
-        ctx.setLineDash([0.3, 0.2])
-        ctx.beginPath()
-        ctx.ellipse(x, y, look.size * 0.6, look.size * 0.22, 0, 0, Math.PI * 2)
-        ctx.stroke()
-        ctx.restore()
+        if (icon) {
+          const float = Math.sin(now * 2.2 + e.id) * 0.12
+          drawSprite(ctx, sprites.get(icon), x, y - 2.8 + float, 0.9)
+        }
       }
     }
   }
@@ -314,16 +261,28 @@ export function createDynamicLayer(sprites: Sprites): DynamicLayer {
     }
   }
 
-  function drawBirds(ctx: CanvasRenderingContext2D, sim: Simulation, dt: number): void {
+  function drawBirds(
+    ctx: CanvasRenderingContext2D,
+    sim: Simulation,
+    now: number,
+    dt: number,
+  ): void {
     const image = sprites.get('birds')
-    for (const bird of birds) {
+    birds.forEach((bird, i) => {
       bird.x += bird.vx * dt
-      bird.y += bird.vy * dt + Math.sin(bird.x * 0.3) * 0.01
+      bird.y += bird.vy * dt
       if (bird.x > sim.world.width + 5) bird.x = -5
       if (bird.x < -5) bird.x = sim.world.width + 5
-      if (bird.y < 5 || bird.y > sim.world.height - 5) bird.vy = -bird.vy
-      drawSprite(ctx, image, bird.x, bird.y, 1.6, bird.vx < 0)
-    }
+      if (bird.y < 8 || bird.y > sim.world.height - 8) bird.vy = -bird.vy
+      // 平緩的上下滑翔,加上拍翅時的垂直縮放.
+      const glide = Math.sin(now * 0.6 + i * 2) * 0.6
+      const flap = Math.sin(now * 7 + i)
+      ctx.save()
+      ctx.translate(bird.x, bird.y + glide)
+      ctx.scale(bird.vx < 0 ? -1 : 1, 1 + flap * 0.18)
+      drawSprite(ctx, image, 0, 0, 1.6)
+      ctx.restore()
+    })
   }
 
   function drawClouds(ctx: CanvasRenderingContext2D): void {
@@ -491,10 +450,10 @@ export function createDynamicLayer(sprites: Sprites): DynamicLayer {
       updateClouds(sim, dt)
       applyWorldTransform(ctx, view)
       drawWorldState(ctx, sim, now)
-      drawEntities(ctx, sim, now, hoverId)
+      drawEntities(ctx, sim, now, dt, hoverId)
       drawBattles(ctx, sim, now)
       drawEffects(ctx, now)
-      drawBirds(ctx, sim, dt)
+      drawBirds(ctx, sim, now, dt)
       drawClouds(ctx)
       drawLighting(ctx, sim, view, now)
       drawWeather(ctx, sim, view, now, dt)

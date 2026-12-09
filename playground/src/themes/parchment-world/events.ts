@@ -2,7 +2,7 @@ import { createBandits, createCaravan, createParty, createShip, portsSharingWate
 import { isNight, seasonOf } from './clock'
 import { startBattle } from './combat'
 import { randomHabitatPoint, spawnHerd } from './ecology'
-import { distance, effectiveSpeed, findNearest, moveAlong, moveToward } from './movement'
+import { distance, effectiveSpeed, findNearest, idle, moveAlong, moveToward } from './movement'
 import { monsterName } from './names'
 import type { Entity, Monster, Ship, SimContext } from './simTypes'
 import { SPECIES } from './species'
@@ -219,9 +219,14 @@ export function updateMonster(ctx: SimContext, m: Monster, dt: number): void {
     case 'burn': {
       const target = ctx.place(m.targetPlaceId!)
       m.timer -= dt
-      m.moving = true
-      m.x = target.x + Math.cos(ctx.state.time / 8) * 1.5
-      m.y = target.y - 1 + Math.sin(ctx.state.time / 8) * 0.6
+      // 繞著目標盤旋:追著一個沿橢圓移動的點飛,不會瞬移.
+      const angle = ctx.state.time / 14
+      moveToward(
+        m,
+        { x: target.x + Math.cos(angle) * 1.8, y: target.y - 0.6 + Math.sin(angle) * 0.8 },
+        8,
+        dt,
+      )
       if (ctx.rng.chance(0.1))
         ctx.fx('fire', target.x + ctx.rng.range(-1, 1), target.y + ctx.rng.range(-1, 0.5))
       if (m.timer <= 0) {
@@ -253,7 +258,7 @@ export function updateMonster(ctx: SimContext, m: Monster, dt: number): void {
       return
     }
     default:
-      m.moving = false
+      idle(m, dt)
       m.timer -= dt
       if (m.timer > 0) return
       if (ctx.state.time >= m.leaveAt) {

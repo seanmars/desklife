@@ -23,6 +23,8 @@ export interface EntityBase {
   timer: number
   battleId: number | null
   moving: boolean
+  /** 0 到 1 的速度係數,用來模擬加速與減速.舊存檔沒有這個欄位. */
+  pace?: number
 }
 
 export interface Caravan extends EntityBase {
@@ -210,5 +212,7 @@ export interface SimContext {
   place(id: number): Place
   placeState(id: number): PlaceState
   path(profile: MoveProfile, from: Point, to: Point, request?: PathRequest): Point[] | null
+  /** 港口前方的水面停泊點. */
+  berth(placeId: number): Point
   nearName(x: number, y: number): string
 }

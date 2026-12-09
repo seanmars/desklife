@@ -14,6 +14,7 @@ import { updateBattles } from './combat'
 import { ecologyHourly, randomHabitatPoint, spawnHerd, updateAnimal } from './ecology'
 import { caravanCap, economyHourly, eventsHourly, firesHourly, updateMonster } from './events'
 import { findPath } from './pathfinding'
+import { smoothRoute } from './routeSmoothing'
 import { hashSeed, Rng } from './random'
 import { SPECIES, SPECIES_LIST } from './species'
 import type {
@@ -178,6 +179,7 @@ export function createSimulation(world: World, saved?: SimState): Simulation {
   const byId = new Map<number, Entity>(state.entities.map((e) => [e.id, e]))
   const placeStates = new Map<number, PlaceState>(state.places.map((p) => [p.id, p]))
   const pathCache = new Map<string, Point[] | null>()
+  const berths = new Map<number, Point>()
   let effects: Effect[] = []
 
   const nearestCell = (
@@ -279,8 +281,15 @@ export function createSimulation(world: World, saved?: SimState): Simulation {
           maxExpand: request?.maxExpand,
         })
         if (cells) {
-          points = cells.slice(1).map((cell) => cellCenter(world, cell))
-          points.push({ x: to.x, y: to.y })
+          // 起點或終點不可通行時(例如逃跑目標落在陸地上),改用最近的可通行格.
+          const startCell = cellIndex(world, from.x, from.y)
+          const endCell = cellIndex(world, to.x, to.y)
+          points = smoothRoute(
+            { width: world.width, height: world.height, cost: (cell) => cost(profile, cell) },
+            startCell === start ? from : cellCenter(world, start),
+            cells,
+            endCell === goal ? to : cellCenter(world, goal),
+          )
         }
       }
       if (key) {
@@ -288,6 +297,23 @@ export function createSimulation(world: World, saved?: SimState): Simulation {
         pathCache.set(key, points)
       }
       return points?.map((p) => ({ ...p })) ?? null
+    },
+    berth(placeId) {
+      const cached = berths.get(placeId)
+      if (cached) return cached
+      const place = world.places[placeId]!
+      const cell = nearestCell(cellIndex(world, place.x, place.y), isWaterCell, 4)
+      let point: Point = { x: place.x, y: place.y }
+      if (cell !== null) {
+        const center = cellCenter(world, cell)
+        const toward = {
+          x: center.x + (place.x - center.x) * 0.3,
+          y: center.y + (place.y - center.y) * 0.3,
+        }
+        point = isWaterCell(cellIndex(world, toward.x, toward.y)) ? toward : center
+      }
+      berths.set(placeId, point)
+      return point
     },
     nearName(x, y) {
       let best: string | null = null

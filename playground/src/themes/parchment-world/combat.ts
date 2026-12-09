@@ -1,7 +1,7 @@
 import { SPECIES } from './species'
 import type { Animal, Battle, Entity, Party, SimContext } from './simTypes'
-import { distance } from './movement'
-import { GOOD_VALUE } from './types'
+import { distance, moveToward } from './movement'
+import { GOOD_VALUE, type Point } from './types'
 
 export function hpPerMember(level: number): number {
   return 10 * (1 + 0.25 * (level - 1))
@@ -183,6 +183,13 @@ export function updateBattles(ctx: SimContext, dt: number): void {
       const powerB = sideB.reduce((sum, e) => sum + entityPower(ctx, e), 0)
       applyDamage(ctx, sideB, ((powerA * dt) / 60) * 2 * ctx.rng.range(0.7, 1.3))
       applyDamage(ctx, sideA, ((powerB * dt) / 60) * 2 * ctx.rng.range(0.7, 1.3))
+      const slots = new Map<number, { point: Point; facing: 1 | -1 }>()
+      sideA.forEach((e, i) =>
+        slots.set(e.id, { point: battleSlot(battle, i, sideA.length, -1), facing: 1 }),
+      )
+      sideB.forEach((e, i) =>
+        slots.set(e.id, { point: battleSlot(battle, i, sideB.length, 1), facing: -1 }),
+      )
       for (const e of [...sideA, ...sideB]) {
         if (e.hp <= 0) {
           const enemies = sideA.includes(e) ? sideB : sideA
@@ -190,9 +197,11 @@ export function updateBattles(ctx: SimContext, dt: number): void {
         } else if (canFlee(e) && e.hp < e.maxHp * 0.3 && ctx.rng.chance(0.35)) {
           flee(ctx, e, battle, sideA.includes(e) ? sideB : sideA)
         } else {
-          // 參戰者聚集在戰場中心附近.
-          e.x += (battle.x + Math.cos(e.id) * 0.6 - e.x) * 0.2
-          e.y += (battle.y + Math.sin(e.id) * 0.4 - e.y) * 0.2
+          // 兩方分站左右,走到自己的位置後面對敵人.
+          const slot = slots.get(e.id)!
+          // 船與海蛇留在水面原地交戰,不移到可能是陸地的站位.
+          if (e.kind !== 'ship' && e.kind !== 'serpent') moveToward(e, slot.point, 3, dt, 0.05)
+          e.facing = slot.facing
         }
       }
       sideA = living(ctx, battle.sideA).filter((e) => e.battleId === battle.id)
@@ -204,6 +213,12 @@ export function updateBattles(ctx: SimContext, dt: number): void {
       endBattle(ctx, battle, sideA, sideB, timedOut)
     }
   }
+}
+
+/** 戰場站位:A 方在左,B 方在右,同一方上下錯開. */
+function battleSlot(battle: Battle, index: number, count: number, side: -1 | 1): Point {
+  const row = index - (count - 1) / 2
+  return { x: battle.x + side * (0.8 + (index % 2) * 0.35), y: battle.y + row * 0.55 }
 }
 
 function flee(ctx: SimContext, e: Entity, battle: Battle, enemies: Entity[]): void {

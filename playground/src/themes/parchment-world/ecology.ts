@@ -5,6 +5,8 @@ import {
   effectiveSpeed,
   findAll,
   findNearest,
+  follow,
+  idle,
   moveAlong,
   moveToward,
   sameLand,
@@ -147,7 +149,7 @@ export function updateAnimal(ctx: SimContext, a: Animal, dt: number): void {
   if (a.state === 'held') {
     const holder = a.targetId === null ? undefined : ctx.get(a.targetId)
     if (!holder || holder.kind !== 'party' || holder.state !== 'taming') a.state = 'wander'
-    a.moving = false
+    idle(a, dt)
     return
   }
 
@@ -189,12 +191,8 @@ function followOwner(ctx: SimContext, a: Animal, dt: number): void {
     a.state = 'wander'
     return
   }
-  const behind = { x: owner.x - owner.facing * 0.8, y: owner.y + 0.25 + (a.id % 3) * 0.2 }
-  if (distance(a, behind) > 6) {
-    a.x = behind.x
-    a.y = behind.y
-  }
-  moveToward(a, behind, Math.max(SPECIES[a.species].speed, 4) * 1.3, dt, 0.1)
+  const lateral = (a.id % 2 === 0 ? 1 : -1) * (0.45 + (a.id % 3) * 0.15)
+  follow(a, owner, 1.1, lateral, Math.max(SPECIES[a.species].speed, 4), dt)
 }
 
 function wander(ctx: SimContext, a: Animal, speed: number, dt: number): void {

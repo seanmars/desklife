@@ -5,6 +5,8 @@ import {
   effectiveSpeed,
   findAll,
   findNearest,
+  follow,
+  idle,
   moveAlong,
   moveToward,
   nearestPlace,
@@ -150,12 +152,12 @@ export function updateCaravan(ctx: SimContext, c: Caravan, dt: number): void {
   if (c.battleId !== null) return
   switch (c.state) {
     case 'loading':
-      c.moving = false
+      idle(c, dt)
       c.timer -= dt
       if (c.timer <= 0 && daylight(ctx.state.time) > 0.6) departCaravan(ctx, c)
       return
     case 'camp':
-      c.moving = false
+      idle(c, dt)
       if (!isNight(ctx.state.time)) c.state = 'travel'
       return
     case 'flee':
@@ -170,7 +172,7 @@ export function updateCaravan(ctx: SimContext, c: Caravan, dt: number): void {
       }
       if (isNight(ctx.state.time) && c.path.length > 3) {
         c.state = 'camp'
-        c.moving = false
+        idle(c, dt)
         return
       }
       if (c.path.length === 0) {
@@ -597,7 +599,7 @@ export function updateParty(ctx: SimContext, p: Party, dt: number): void {
   const speed = effectiveSpeed(ctx, p, mounted ? 4.2 : 3)
   switch (p.state) {
     case 'idle': {
-      p.moving = false
+      idle(p, dt)
       const town = inSettlement(ctx, p)
       p.hp = Math.min(p.maxHp, p.hp + ((town ? 0.25 : 0.05) * p.maxHp * dt) / 60)
       if (town && p.members < 5 && p.gold >= 30 && ctx.rng.chance(0.004 * dt)) {
@@ -611,17 +613,17 @@ export function updateParty(ctx: SimContext, p: Party, dt: number): void {
       return
     }
     case 'camp':
-      p.moving = false
+      idle(p, dt)
       p.hp = Math.min(p.maxHp, p.hp + (0.08 * p.maxHp * dt) / 60)
       if (!isNight(ctx.state.time)) p.state = 'travel'
       return
     case 'taming':
-      p.moving = false
+      idle(p, dt)
       p.timer -= dt
       if (p.timer <= 0) finishTaming(ctx, p)
       return
     case 'exploring':
-      p.moving = false
+      idle(p, dt)
       p.timer -= dt
       if (p.timer <= 0) finishExploring(ctx, p)
       return
@@ -648,13 +650,13 @@ function travel(ctx: SimContext, p: Party, speed: number, dt: number): void {
   const urgent = goal.type === 'slay' || goal.type === 'hunt'
   if (isNight(ctx.state.time) && !urgent && distance(p, target) > 3) {
     p.state = 'camp'
-    p.moving = false
+    idle(p, dt)
     return
   }
   const reach = 'hp' in target ? 1 : 1.3
   if (distance(p, target) <= reach) {
     p.path = []
-    p.moving = false
+    idle(p, dt)
     actOnGoal(ctx, p, target)
     return
   }
@@ -679,16 +681,16 @@ function escort(
     if (distance(p, caravan) > 1) moveToward(p, caravan, speed * 1.3, dt, 0.8)
     return
   }
-  const behind = { x: caravan.x - caravan.facing * 0.9, y: caravan.y + 0.3 }
-  if (distance(p, behind) > 5) {
+  if (distance(p, caravan) > 5) {
     if (p.path.length === 0 || ctx.state.time >= p.repathAt) {
-      p.path = ctx.path('foot', p, behind, { maxExpand: 3000 }) ?? []
+      p.path = ctx.path('foot', p, caravan, { maxExpand: 3000 }) ?? []
       p.repathAt = ctx.state.time + 20
     }
     moveAlong(p, speed * 1.3, dt)
   } else {
+    // 走在商隊後方偏一側,跟著商隊的行進方向.
     p.path = []
-    moveToward(p, behind, speed * 1.3, dt, 0.15)
+    follow(p, caravan, 1.5, 0.35, speed, dt)
   }
   p.state = caravan.state === 'camp' ? 'travel' : p.state
 }
@@ -818,7 +820,7 @@ export function updateBandits(ctx: SimContext, b: Bandits, dt: number): void {
 
 export function createShip(ctx: SimContext, port: Place): Ship {
   return {
-    ...blankEntity(ctx, port, 30),
+    ...blankEntity(ctx, ctx.berth(port.id), 30),
     kind: 'ship',
     name: shipName(ctx.rng),
     state: 'docked',
@@ -850,14 +852,16 @@ export function updateShip(
   if (s.battleId !== null) return
   switch (s.state) {
     case 'docked': {
-      s.moving = false
+      idle(s, dt)
       s.timer -= dt
       if (s.timer > 0 || ctx.state.weather.kind === 'storm' || s.portId === null) return
       const from = ctx.place(s.portId)
       const options = portsSharingWater(ctx, from, waterOf)
       if (!options.length) return
       const dest = ctx.rng.pick(options)
-      const path = ctx.path('ship', from, dest, { cacheKey: `sea:${from.id}:${dest.id}` })
+      const path = ctx.path('ship', ctx.berth(from.id), ctx.berth(dest.id), {
+        cacheKey: `sea:${from.id}:${dest.id}`,
+      })
       if (!path) {
         s.timer = 240
         return
@@ -874,8 +878,9 @@ export function updateShip(
         ctx.remove(s.id)
         return
       }
-      if (s.path.length === 0 && distance(s, dest) > 1.5) {
-        s.path = ctx.path('ship', s, dest) ?? []
+      const berth = ctx.berth(dest.id)
+      if (s.path.length === 0 && distance(s, berth) > 0.5) {
+        s.path = ctx.path('ship', s, berth) ?? []
         if (!s.path.length) ctx.remove(s.id)
         return
       }

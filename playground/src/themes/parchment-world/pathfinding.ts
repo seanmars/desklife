@@ -110,6 +110,11 @@ export function findPath(start: number, goal: number, options: PathOptions): num
       if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue
       const next = ny * width + nx
       if (closed[next]) continue
+      // 斜向移動不能從兩個不可通行格子之間的角落擠過去.
+      if (dx !== 0 && dy !== 0) {
+        if (!Number.isFinite(cost(cy * width + nx)) || !Number.isFinite(cost(ny * width + cx)))
+          continue
+      }
       const enter = cost(next)
       if (!Number.isFinite(enter)) continue
       const tentative = gScore[current]! + enter * step
