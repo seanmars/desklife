@@ -1,0 +1,43 @@
+mountain_1|a single tall jagged mountain peak, the right side shaded with hatching
+mountain_2|a small mountain range of three jagged peaks side by side, the right sides shaded with hatching
+mountain_3|a tall snow-capped mountain peak, white snow on the summit, rocky shaded slopes
+volcano|a volcano cone with a thin plume of smoke rising from the crater
+hill_1|a single low rounded hill with a few grass strokes at the base
+hill_2|two small rolling hills overlapping
+forest_1|a tight cluster of six round deciduous trees seen from a slight high angle
+forest_2|a tight cluster of six tall pine conifer trees
+tree_1|a single round deciduous tree with a short trunk
+pine_1|a single tall pine conifer tree
+swamp|marsh reeds and grass tufts around small still water puddles
+dunes|two desert sand dunes with flowing wavy lines
+village|a small village of four cottages with pitched roofs and a well
+town|a walled medieval town with houses, a gate and a church spire
+castle|a stone castle on a small mound with round towers and pennant flags
+port|a small harbour town with houses, a wooden dock and one moored sailing boat
+tower|a tall round stone watchtower with a conical roof
+ruins|crumbling ancient stone ruins with broken columns and arches
+mine|a mine entrance cut into a rocky hillside with wooden support beams and a minecart
+farm|a farmstead with a windmill, a barn and ploughed field rows
+camp|a bandit camp of three ragged tents around a campfire
+caravan|a horse-drawn covered merchant wagon with one horse, side view, facing right
+party|a group of three adventurers walking together, a knight with shield, an archer and a robed mage with a staff, side view, facing right
+bandits|two hooded bandits with daggers and a bow walking, side view, facing right
+ship|a sailing ship with billowing sails on a few wave strokes, side view, facing right
+dragon|a flying dragon with wings spread wide, side view, facing right
+sea_serpent|a sea serpent with coiled humps rising from stylized waves, facing right
+deer|a single deer stag with antlers standing, side view, facing right
+wolf|a single grey wolf walking, side view, facing right
+bear|a single brown bear walking on four legs, side view, facing right
+horse|a single wild horse standing, side view, facing right
+sheep|a single woolly sheep standing, side view, facing right
+boar|a single wild boar with tusks, side view, facing right
+birds|a small flock of five birds flying in a loose V formation
+compass|an ornate antique compass rose with eight points and a fleur-de-lis north marker
+banner|a long blank horizontal scroll ribbon banner with curled ends, completely empty, no letters
+cloud|a stylized puffy cloud drawn in the antique map style with curly outlines
+icon_battle|two crossed swords
+icon_trade|a small leather coin purse with a few gold coins
+icon_tame|a coiled rope lasso
+icon_skull|a small skull
+icon_fire|a cluster of flames
+icon_treasure|an open treasure chest full of gold coins

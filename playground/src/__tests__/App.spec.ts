@@ -64,6 +64,12 @@ describe('routes', () => {
     const route = routes.find((r) => r.name === 'tropical-island')
     expect(route?.meta).toEqual({ title: 'Tropical Island', theme: true })
   })
+
+  it('registers the parchment world as a theme', () => {
+    const route = routes.find((r) => r.name === 'parchment-world')
+    expect(route?.path).toBe('/parchment-world')
+    expect(route?.meta).toEqual({ title: 'Parchment World', theme: true })
+  })
 })
 
 describe('Overview', () => {

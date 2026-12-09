@@ -21,6 +21,12 @@ export const routes: RouteRecordRaw[] = [
     component: () => import('@/themes/tropical-island/TropicalIslandTheme.vue'),
     meta: { title: 'Tropical Island', theme: true },
   },
+  {
+    path: '/parchment-world',
+    name: 'parchment-world',
+    component: () => import('@/themes/parchment-world/ParchmentWorldTheme.vue'),
+    meta: { title: 'Parchment World', theme: true },
+  },
 ]
 
 const router = createRouter({
