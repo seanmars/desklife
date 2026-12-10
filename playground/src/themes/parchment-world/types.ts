@@ -42,10 +42,16 @@ export const SPRITE_NAMES = [
   'mine',
   'farm',
   'camp',
+  'lumber_camp',
+  'pasture',
   'caravan',
   'party',
   'bandits',
   'ship',
+  'builders',
+  'settlers',
+  'guards',
+  'fishing_boat',
   'dragon',
   'sea_serpent',
   'deer',
@@ -54,6 +60,8 @@ export const SPRITE_NAMES = [
   'horse',
   'sheep',
   'boar',
+  'goat',
+  'camel',
   'birds',
   'icon_battle',
   'icon_trade',
@@ -61,6 +69,7 @@ export const SPRITE_NAMES = [
   'icon_skull',
   'icon_fire',
   'icon_treasure',
+  'icon_build',
 ] as const
 export type SpriteName = (typeof SPRITE_NAMES)[number]
 
@@ -76,6 +85,8 @@ export const PLACE_KINDS = [
   'port',
   'farm',
   'mine',
+  'lumber',
+  'pasture',
   'ruins',
   'tower',
   'camp',
@@ -90,10 +101,17 @@ export const TRADE_KINDS: readonly PlaceKind[] = [
   'port',
   'farm',
   'mine',
+  'lumber',
+  'pasture',
 ]
 
 export function isTradePlace(kind: PlaceKind): boolean {
   return TRADE_KINDS.includes(kind)
+}
+
+/** 有居民的聚落.農田,牧場,伐木場與礦場是附屬於聚落的產業地點. */
+export function isTown(kind: PlaceKind): boolean {
+  return kind === 'castle' || kind === 'town' || kind === 'village' || kind === 'port'
 }
 
 export const GOODS = ['grain', 'wood', 'fish', 'wool', 'ore', 'spice', 'tools'] as const

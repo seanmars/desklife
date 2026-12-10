@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { moveAlong } from '../movement'
+import { isAfloat, moveAlong } from '../movement'
 import { chaikin, smoothRoute } from '../routeSmoothing'
 import { createSimulation } from '../simulation'
 import type { Entity } from '../simTypes'
@@ -106,18 +106,32 @@ describe('movement', () => {
     expect(worst).toBeLessThan(0.8)
   })
 
-  it.each(['amber', 'cinder', 'dune'])('keeps ships on the water for seed %s', (seed) => {
-    const world = generateWorld(seed)
-    const sim = createSimulation(world)
-    let checked = 0
-    for (let i = 0; i < 12 * 24 * 3; i++) {
-      sim.step(5)
-      for (const e of sim.state.entities) {
-        if (e.kind !== 'ship') continue
-        checked++
-        expect(isWater(biomeAt(world, e.x, e.y))).toBe(true)
+  it.each(['amber', 'cinder', 'dune'])(
+    'keeps boats on the water for seed %s',
+    (seed) => {
+      const world = generateWorld(seed)
+      const sim = createSimulation(world)
+      // 開局沒有港口.給國庫一筆錢,讓港口,漁船與商船在測試時間內出現.
+      sim.state.growth.coin = 20000
+      let checked = 0
+      for (let i = 0; i < 4 * 24 * 60; i++) {
+        sim.step(15)
+        for (const e of sim.state.entities) {
+          if (!isAfloat(e)) continue
+          checked++
+          // 路徑平滑以 0.05 格為間隔檢查,所以允許船擦過陸地格子的角落 0.1 格.
+          const afloat = [
+            [0, 0],
+            [0.1, 0],
+            [-0.1, 0],
+            [0, 0.1],
+            [0, -0.1],
+          ].some(([dx, dy]) => isWater(biomeAt(world, e.x + dx!, e.y + dy!)))
+          expect(afloat).toBe(true)
+        }
       }
-    }
-    expect(checked).toBeGreaterThan(0)
-  })
+      expect(checked).toBeGreaterThan(0)
+    },
+    60_000,
+  )
 })

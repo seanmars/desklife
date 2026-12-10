@@ -9,7 +9,7 @@ export interface SaveFile {
 }
 
 /**
- * 只保存種子與動態狀態.地形,道路,裝飾都能從種子重建,所以存檔很小.
+ * 只保存種子與動態狀態.地形與裝飾能從種子重建,聚落與道路存在 state.growth.
  */
 export function serializeState(state: SimState, savedAt = Date.now()): string {
   const file: SaveFile = { format: 'parchment-world', savedAt, state }
@@ -22,7 +22,7 @@ export function deserializeState(json: string): SimState {
     throw new Error('Not a Parchment World save file')
   }
   const state = data.state
-  if (state.version !== 1) throw new Error(`Unsupported save version: ${String(state.version)}`)
+  if (state.version !== 2) throw new Error(`Unsupported save version: ${String(state.version)}`)
   if (
     typeof state.seed !== 'string' ||
     typeof state.time !== 'number' ||
@@ -32,6 +32,10 @@ export function deserializeState(json: string): SimState {
   }
   for (const key of ['places', 'entities', 'battles', 'fires', 'scorched', 'log'] as const) {
     if (!Array.isArray(state[key])) throw new Error(`Save file field "${key}" must be an array`)
+  }
+  const growth = state.growth
+  if (!isRecord(growth) || !Array.isArray(growth.places) || !Array.isArray(growth.roads)) {
+    throw new Error('Save file is missing the growth state')
   }
   return state as unknown as SimState
 }

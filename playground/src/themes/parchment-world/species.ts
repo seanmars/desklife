@@ -1,6 +1,15 @@
 import type { Biome, SpriteName } from './types'
 
-export const SPECIES_LIST = ['deer', 'horse', 'sheep', 'boar', 'wolf', 'bear'] as const
+export const SPECIES_LIST = [
+  'deer',
+  'horse',
+  'sheep',
+  'boar',
+  'goat',
+  'camel',
+  'wolf',
+  'bear',
+] as const
 export type Species = (typeof SPECIES_LIST)[number]
 
 /** mount: 馴服後當坐騎;companion: 馴服後一起戰鬥;capture: 捕捉後送到農場. */
@@ -96,6 +105,40 @@ export const SPECIES: Record<Species, SpeciesInfo> = {
     sprite: 'boar',
     size: 1.15,
   },
+  goat: {
+    label: 'mountain goat',
+    predator: false,
+    speed: 2.4,
+    power: 2,
+    hp: 7,
+    lifespanDays: 28,
+    breedRate: 0.016,
+    herd: [2, 4],
+    tame: 'capture',
+    prey: [],
+    habitat: { mountain: 1, snow: 0.5, hills: 0.3 },
+    cellsPerAnimal: 150,
+    maxCapacity: 12,
+    sprite: 'goat',
+    size: 1.1,
+  },
+  camel: {
+    label: 'camel',
+    predator: false,
+    speed: 2.2,
+    power: 3,
+    hp: 12,
+    lifespanDays: 45,
+    breedRate: 0.012,
+    herd: [2, 4],
+    tame: 'capture',
+    prey: [],
+    habitat: { desert: 1 },
+    cellsPerAnimal: 140,
+    maxCapacity: 10,
+    sprite: 'camel',
+    size: 1.5,
+  },
   wolf: {
     label: 'wolf',
     predator: true,
@@ -106,7 +149,7 @@ export const SPECIES: Record<Species, SpeciesInfo> = {
     breedRate: 0.01,
     herd: [2, 3],
     tame: 'companion',
-    prey: ['deer', 'sheep', 'boar', 'horse'],
+    prey: ['deer', 'sheep', 'boar', 'horse', 'goat'],
     habitat: { taiga: 1, forest: 0.6, hills: 0.4, snow: 0.2 },
     cellsPerAnimal: 280,
     maxCapacity: 9,

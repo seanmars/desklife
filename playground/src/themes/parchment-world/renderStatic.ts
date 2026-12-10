@@ -23,6 +23,8 @@ export const PLACE_SPRITE: Record<PlaceKind, { sprite: SpriteName; size: number 
   port: { sprite: 'port', size: 5 },
   farm: { sprite: 'farm', size: 4.4 },
   mine: { sprite: 'mine', size: 4 },
+  lumber: { sprite: 'lumber_camp', size: 3.4 },
+  pasture: { sprite: 'pasture', size: 3.4 },
   ruins: { sprite: 'ruins', size: 3.8 },
   tower: { sprite: 'tower', size: 3.8 },
   camp: { sprite: 'camp', size: 3.6 },

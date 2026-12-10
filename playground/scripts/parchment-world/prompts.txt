@@ -38,3 +38,12 @@ icon_tame|a coiled rope lasso
 icon_skull|a small skull
 icon_fire|a cluster of flames
 icon_treasure|an open treasure chest full of gold coins
+builders|a road-building work crew of three labourers carrying a pickaxe and shovels beside a small hand cart loaded with stones, side view, facing right
+settlers|a settler family walking beside an ox-drawn covered wagon piled with bundles and a barrel, side view, facing right
+guards|a patrol of three armoured soldiers marching with spears and one banner, side view, facing right
+fishing_boat|a small single-masted fishing boat with a net hanging over the side on a few wave strokes, side view, facing right
+goat|a single mountain goat with curved horns standing, side view, facing right
+camel|a single dromedary camel standing, side view, facing right
+icon_build|a crossed hammer and pickaxe
+lumber_camp|a small lumber camp with a log cabin, a pile of stacked tree logs, a saw horse and two tree stumps
+pasture|a small livestock pasture enclosed by a wooden rail fence with a thatched shed and a hay stack

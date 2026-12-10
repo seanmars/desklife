@@ -3,6 +3,9 @@ import type { Animal, Battle, Entity, Party, SimContext } from './simTypes'
 import { distance, moveToward } from './movement'
 import { GOOD_VALUE, type Point } from './types'
 
+/** 巡邏隊每名成員的生命值. */
+export const HP_PER_GUARD = 10
+
 export function hpPerMember(level: number): number {
   return 10 * (1 + 0.25 * (level - 1))
 }
@@ -32,6 +35,12 @@ export function entityPower(ctx: SimContext, e: Entity): number {
       return 26
     case 'serpent':
       return 14
+    case 'crew':
+      return 2
+    case 'guards':
+      return e.members * 1.6
+    case 'fisher':
+      return 1
   }
 }
 
@@ -51,7 +60,9 @@ function oneWay(a: Entity, b: Entity): boolean {
         b.kind === 'bandits' || b.kind === 'dragon' || b.kind === 'serpent' || isWildPredator(b)
       )
     case 'bandits':
-      return b.kind === 'caravan' || b.kind === 'party'
+      return b.kind === 'caravan' || b.kind === 'party' || b.kind === 'crew' || b.kind === 'guards'
+    case 'guards':
+      return b.kind === 'bandits' || isWildPredator(b)
     case 'serpent':
       return b.kind === 'ship'
     case 'animal':
@@ -76,6 +87,16 @@ export function describe(ctx: SimContext, e: Entity): string {
     case 'dragon':
     case 'serpent':
       return e.name
+    case 'crew': {
+      const what = { found: 'settlers', colony: 'colonists', road: 'road crew', upgrade: 'masons' }[
+        e.job
+      ]
+      return `the ${what} from ${ctx.place(e.homeId).name}`
+    }
+    case 'guards':
+      return `the patrol from ${ctx.place(e.homeId).name}`
+    case 'fisher':
+      return 'a fishing boat'
   }
 }
 
@@ -84,6 +105,7 @@ function canJoin(ctx: SimContext, e: Entity): boolean {
   if (e.kind === 'party')
     return e.hp > e.maxHp * 0.4 && e.state !== 'taming' && e.state !== 'exploring'
   if (e.kind === 'bandits') return true
+  if (e.kind === 'guards') return e.hp > e.maxHp * 0.4
   if (e.kind === 'animal') return e.ownerId === null && e.species === 'wolf' && e.hunger > 0.5
   return false
 }
@@ -152,7 +174,9 @@ function canFlee(e: Entity): boolean {
     e.kind === 'caravan' ||
     e.kind === 'animal' ||
     e.kind === 'party' ||
-    e.kind === 'ship'
+    e.kind === 'ship' ||
+    e.kind === 'crew' ||
+    e.kind === 'guards'
   )
 }
 
@@ -273,6 +297,14 @@ function kill(ctx: SimContext, victim: Entity, enemies: Entity[]): void {
     case 'ship':
       ctx.log('battle', `${capitalize(name)} was dragged beneath the waves by ${by}.`)
       break
+    case 'crew':
+      ctx.log('battle', `${capitalize(name)} were cut down by ${by}. Their work is lost.`)
+      break
+    case 'guards':
+      ctx.log('battle', `${capitalize(name)} fell to ${by}.`)
+      break
+    case 'fisher':
+      break
     case 'dragon':
     case 'serpent':
       ctx.log('event', `${capitalize(by)} slew ${name}! Songs will be sung of this day.`)
@@ -336,6 +368,18 @@ function endBattle(
         break
       case 'serpent':
         e.state = 'swim'
+        break
+      case 'crew':
+        e.state = 'work'
+        break
+      case 'guards':
+        e.members = Math.max(1, Math.min(e.members, Math.ceil(e.hp / HP_PER_GUARD)))
+        e.maxHp = e.members * HP_PER_GUARD
+        e.state = 'patrol'
+        e.targetId = null
+        break
+      case 'fisher':
+        e.state = 'docked'
         break
     }
   }

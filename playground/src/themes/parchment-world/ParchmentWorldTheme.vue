@@ -24,11 +24,13 @@ const seedInput = ref('')
 const speed = ref(1)
 const userPaused = ref(false)
 const status = ref('')
+const confirmRestart = ref(false)
 const tooltip = shallowRef<(Inspection & { x: number; y: number }) | null>(null)
 
 let app: ParchmentWorldApp | null = null
 let resizeObserver: ResizeObserver | null = null
 let statusTimer: ReturnType<typeof setTimeout> | undefined
+let restartTimer: ReturnType<typeof setTimeout> | undefined
 
 function flash(message: string): void {
   status.value = message
@@ -63,6 +65,7 @@ watch(speed, (value) => app?.setSpeed(value))
 onUnmounted(() => {
   resizeObserver?.disconnect()
   clearTimeout(statusTimer)
+  clearTimeout(restartTimer)
   app?.dispose()
   app = null
 })
@@ -76,6 +79,20 @@ function generate(): void {
 function randomWorld(): void {
   seedInput.value = randomSeed()
   generate()
+}
+
+/** Restart 會丟掉目前的進度,所以要在 3 秒內按第二次才執行. */
+function restart(): void {
+  if (!confirmRestart.value) {
+    confirmRestart.value = true
+    clearTimeout(restartTimer)
+    restartTimer = setTimeout(() => (confirmRestart.value = false), 3000)
+    return
+  }
+  clearTimeout(restartTimer)
+  confirmRestart.value = false
+  app?.restart()
+  flash('The chronicle begins anew.')
 }
 
 function setSpeed(value: number): void {
@@ -189,9 +206,31 @@ function onPointerLeave(): void {
         <button type="button" class="pw-btn" @click="load">Load</button>
         <button type="button" class="pw-btn" @click="exportFile">Export</button>
         <button type="button" class="pw-btn" @click="fileRef?.click()">Import</button>
+        <button
+          type="button"
+          class="pw-btn"
+          :class="{ 'pw-btn--on': confirmRestart }"
+          @click="restart"
+        >
+          {{ confirmRestart ? 'Sure?' : 'Restart' }}
+        </button>
         <input ref="fileRef" type="file" accept="application/json" hidden @change="importFile" />
       </div>
       <p v-if="status" class="pw-status">{{ status }}</p>
+
+      <section class="pw-growth" aria-label="Treasury">
+        <p class="pw-growth__head">
+          <b>{{ hud.growth.title }}</b>
+          <span>Treasury {{ hud.growth.coin }} coin</span>
+        </p>
+        <p v-if="hud.growth.holdings">{{ hud.growth.holdings }}</p>
+        <p v-if="hud.growth.toNextLevel !== null" class="pw-growth__next">
+          {{ hud.growth.toNextLevel }} coin of works until the next rank
+        </p>
+        <ul v-if="hud.growth.works.length" class="pw-growth__works">
+          <li v-for="work in hud.growth.works" :key="work">{{ work }}</li>
+        </ul>
+      </section>
 
       <ul class="pw-counts">
         <li v-for="item in hud.counts" :key="item.label">
@@ -353,6 +392,38 @@ function onPointerLeave(): void {
   color: #7a3a1a;
 }
 
+.pw-growth {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.pw-growth p {
+  margin: 0;
+}
+
+.pw-growth__head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.pw-growth__head b {
+  font-variant: small-caps;
+  color: #6a4a12;
+}
+
+.pw-growth__next {
+  font-size: 12px;
+  color: #8a6a4a;
+}
+
+.pw-growth__works {
+  margin: 2px 0 0;
+  padding-left: 16px;
+  font-style: italic;
+}
+
 .pw-counts {
   display: flex;
   flex-wrap: wrap;
@@ -408,6 +479,10 @@ function onPointerLeave(): void {
 
 .pw-log--nature {
   color: #2f5a2a;
+}
+
+.pw-log--growth {
+  color: #6a4a12;
 }
 
 .pw-log--weather {

@@ -10,6 +10,17 @@ const URLS = import.meta.glob('../../../res/ParchmentWorld/*.png', {
   import: 'default',
 }) as Record<string, string>
 
+/** 還沒有專屬圖片的素材,先借用風格相近的既有素材.圖片產生後會自動改用真圖. */
+const ALIAS: Partial<Record<SpriteKey, SpriteKey>> = {
+  settlers: 'caravan',
+  guards: 'party',
+  goat: 'sheep',
+  camel: 'horse',
+  icon_build: 'icon_treasure',
+  lumber_camp: 'village',
+  pasture: 'farm',
+}
+
 export interface Sprites {
   get(name: SpriteKey): SpriteImage
   /** 成功載入的圖片數量,載入失敗的素材使用 fallback 佔位圖. */
@@ -44,7 +55,8 @@ export async function loadSprites(): Promise<Sprites> {
     get(name) {
       let image = images.get(name)
       if (!image) {
-        image = drawFallback(name)
+        const alias = ALIAS[name]
+        image = (alias && images.get(alias)) ?? drawFallback(name)
         images.set(name, image)
       }
       return image

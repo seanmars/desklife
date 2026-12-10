@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
 
+import { DAYS_PER_SEASON, dayOf, formatClock, MINUTES_PER_DAY } from '../clock'
 import { deserializeState, serializeState } from '../persistence'
 import { createSimulation } from '../simulation'
 import { EVENT_NAMES, triggerEvent } from '../events'
 import { SPECIES_LIST } from '../species'
+import { isTradePlace } from '../types'
 import { generateWorld } from '../worldgen'
 
 const world = generateWorld('amber')
@@ -14,14 +16,35 @@ function run(minutes: number, seed = 'amber') {
   return sim
 }
 
+/** 給國庫一大筆錢,讓世界在測試時間內長出聚落與商隊. */
+function runSettled(minutes: number) {
+  const sim = createSimulation(world)
+  sim.state.growth.coin = 5000
+  sim.step(minutes)
+  return sim
+}
+
 describe('simulation', () => {
-  it('populates the world with caravans, parties and animals', () => {
+  it('starts with one village, one party and wild animals', () => {
     const sim = createSimulation(world)
     const kinds = new Set(sim.state.entities.map((e) => e.kind))
-    expect(kinds.has('caravan')).toBe(true)
-    expect(kinds.has('party')).toBe(true)
-    expect(kinds.has('animal')).toBe(true)
+    expect([...kinds].sort()).toEqual(['animal', 'party'])
+    expect(sim.world.places.filter((p) => isTradePlace(p.kind)).map((p) => p.kind)).toEqual([
+      'village',
+    ])
+    expect(sim.world.roads).toEqual([])
   })
+
+  it.each(['amber', 'basalt', 'cinder', 'dune'])(
+    'starts the calendar on day 1 at 07:00 for seed %s',
+    (seed) => {
+      const { state } = createSimulation(generateWorld(seed))
+      expect(dayOf(state.time - state.epoch)).toBe(1)
+      expect(formatClock(state.time)).toBe('07:00')
+      // epoch 是整數個季節,所以扣掉它不會改變時刻與季節的對應.
+      expect(state.epoch % (DAYS_PER_SEASON * MINUTES_PER_DAY)).toBe(0)
+    },
+  )
 
   it('is deterministic for the same seed and time step', () => {
     const a = run(1440)
@@ -42,7 +65,7 @@ describe('simulation', () => {
   })
 
   it('produces trade, battles and chronicle entries over time', () => {
-    const sim = run(1440 * 6)
+    const sim = runSettled(1440 * 25)
     expect(sim.state.stats.trades).toBeGreaterThan(0)
     expect(sim.state.log.length).toBeGreaterThan(5)
     for (const e of sim.state.entities) {
@@ -77,7 +100,7 @@ describe('persistence', () => {
   it('rejects files that are not saves', () => {
     expect(() => deserializeState('{"hello":1}')).toThrow('Not a Parchment World save file')
     expect(() =>
-      deserializeState(JSON.stringify({ format: 'parchment-world', state: { version: 2 } })),
-    ).toThrow('Unsupported save version: 2')
+      deserializeState(JSON.stringify({ format: 'parchment-world', state: { version: 1 } })),
+    ).toThrow('Unsupported save version: 1')
   })
 })

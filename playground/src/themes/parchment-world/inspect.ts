@@ -1,4 +1,5 @@
 import { describeParty } from './agents'
+import { describeCrew, PLACE_LABEL } from './growth'
 import { capitalize } from './combat'
 import { distance } from './movement'
 import type { Simulation } from './simulation'
@@ -99,6 +100,42 @@ function describeEntity(sim: Simulation, e: Entity): Inspection {
               : 'Watching from above',
         ],
       }
+    case 'crew':
+      return {
+        id: e.id,
+        title: { found: 'Settlers', colony: 'Colonists', road: 'Road crew', upgrade: 'Masons' }[
+          e.job
+        ],
+        lines: [describeCrew(ctx, e), e.state === 'camp' ? 'Camping for the night' : 'At work'],
+      }
+    case 'guards':
+      return {
+        id: e.id,
+        title: `Patrol of ${ctx.place(e.homeId).name}`,
+        lines: [
+          `${e.members} soldiers · Health ${Math.round((e.hp / e.maxHp) * 100)}%`,
+          e.state === 'chase'
+            ? 'Chasing outlaws'
+            : e.path.length && e.destId !== null
+              ? `Marching to ${ctx.place(e.destId).name}`
+              : 'Standing watch',
+        ],
+      }
+    case 'fisher':
+      return {
+        id: e.id,
+        title: 'Fishing boat',
+        lines: [
+          `From ${ctx.place(e.portId).name}`,
+          e.state === 'fishing'
+            ? 'Hauling nets'
+            : e.state === 'out'
+              ? 'Sailing to the fishing grounds'
+              : e.state === 'home'
+                ? 'Bringing the catch home'
+                : 'Moored in the harbour',
+        ],
+      }
   }
 }
 
@@ -123,7 +160,7 @@ function describePlace(sim: Simulation, place: Place): Inspection {
   if (ps.festivalUntil > time) lines.push('Festival in progress')
   if (ps.plagueUntil > time) lines.push('Stricken by plague')
   if (ps.burnedUntil > time) lines.push('Still smouldering')
-  return { id: null, title: place.name, lines: [capitalize(place.kind), ...lines] }
+  return { id: null, title: place.name, lines: [PLACE_LABEL[place.kind], ...lines] }
 }
 
 export function inspectAt(sim: Simulation, p: Point): Inspection | null {

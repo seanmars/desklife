@@ -1,5 +1,6 @@
 import type { SpriteImage, Sprites } from './assets'
 import { clamp, lerp, smoothstep } from './math'
+import { isAfloat } from './movement'
 import type { Entity, EntityKind, WeatherKind } from './simTypes'
 import { SPECIES } from './species'
 import type { Point, SpriteName } from './types'
@@ -42,6 +43,15 @@ export function unitLook(e: Entity): UnitLook {
       return { sprite: 'sea_serpent', size: 4.6 }
     case 'animal':
       return { sprite: SPECIES[e.species].sprite, size: SPECIES[e.species].size * 1.5 }
+    case 'crew':
+      if (e.phase === 'sail') return { sprite: 'ship', size: 3.4 }
+      return e.job === 'found' || e.job === 'colony'
+        ? { sprite: 'settlers', size: 3.2 }
+        : { sprite: 'builders', size: 3 }
+    case 'guards':
+      return { sprite: 'guards', size: 3 }
+    case 'fisher':
+      return { sprite: 'fishing_boat', size: 2.6 }
   }
 }
 
@@ -54,6 +64,9 @@ const STRIDE: Record<EntityKind, number> = {
   ship: 0,
   dragon: 0,
   serpent: 0,
+  crew: 16,
+  guards: 20,
+  fisher: 0,
 }
 
 /** 每秒最多轉向多少弧度.船轉得慢,動物轉得快. */
@@ -65,6 +78,9 @@ const TURN_RATE: Record<EntityKind, number> = {
   party: 6,
   bandits: 6,
   animal: 8,
+  crew: 3,
+  guards: 6,
+  fisher: 1.6,
 }
 
 /** 高倍速時限制每 frame 的步伐前進量,避免腳步快到變成抖動. */
@@ -152,7 +168,7 @@ export function createUnitAnimator(sprites: Sprites): UnitAnimator {
       v.flipTimer = 0
     }
 
-    if (e.kind === 'ship' || e.kind === 'serpent') {
+    if (isAfloat(e)) {
       const last = v.trail[0]
       if (!last || Math.hypot(last.x - v.x, last.y - v.y) > TRAIL_SPACING) {
         v.trail.unshift({ x: v.x, y: v.y })
@@ -254,8 +270,11 @@ export function createUnitAnimator(sprites: Sprites): UnitAnimator {
     let scaleY = 1
     let offsetX = 0
 
-    switch (e.kind) {
-      case 'ship': {
+    // 搭船出海的殖民隊用船的動畫.
+    const motion = e.kind === 'crew' && e.phase === 'sail' ? 'ship' : e.kind
+    switch (motion) {
+      case 'ship':
+      case 'fisher': {
         // 船浮在水上:緩慢起伏與左右搖晃,沒有彈跳.航行時船頭微微抬起.
         drawWake(ctx, v, look.size, false)
         lift = Math.sin(now * 1.1 + phase) * 0.05 * rough
@@ -278,6 +297,7 @@ export function createUnitAnimator(sprites: Sprites): UnitAnimator {
         rotate = clamp(v.turn * 0.2, -0.22, 0.22) * v.facing + pace * 0.04 * v.facing
         break
       }
+      case 'crew':
       case 'caravan': {
         // 車輪在路面上輕微顛簸,不離地.
         lift = Math.abs(Math.sin(v.gait * 1.4)) * 0.025 * pace
@@ -285,6 +305,7 @@ export function createUnitAnimator(sprites: Sprites): UnitAnimator {
         break
       }
       case 'party':
+      case 'guards':
       case 'bandits': {
         lift = Math.abs(Math.sin(v.gait)) * 0.06 * pace
         rotate = Math.sin(v.gait) * 0.02 * pace
@@ -292,6 +313,7 @@ export function createUnitAnimator(sprites: Sprites): UnitAnimator {
         break
       }
       case 'animal': {
+        if (e.kind !== 'animal') break
         if (isRunning(e) && pace > 0.2) {
           // 奔跑:身體前後俯仰,離地距離較大.
           lift = Math.abs(Math.sin(v.gait)) * 0.14 * pace
@@ -318,7 +340,7 @@ export function createUnitAnimator(sprites: Sprites): UnitAnimator {
     }
 
     const flying = e.kind === 'dragon'
-    const swimming = e.kind === 'serpent' || e.kind === 'ship'
+    const swimming = isAfloat(e)
     if (!swimming) {
       const shrink = 1 / (1 + lift * 0.5)
       drawShadow(
@@ -335,7 +357,7 @@ export function createUnitAnimator(sprites: Sprites): UnitAnimator {
     ctx.translate(v.x + offsetX, groundY - lift)
     ctx.rotate(rotate)
     ctx.scale(scaleX * v.facing, scaleY)
-    if (e.kind === 'ship' && e.state === 'docked') ctx.globalAlpha = 0.92
+    if ((e.kind === 'ship' || e.kind === 'fisher') && e.state === 'docked') ctx.globalAlpha = 0.92
     if (e.kind === 'serpent') {
       // 只畫出水面以上的部分.
       ctx.beginPath()

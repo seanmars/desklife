@@ -18,6 +18,7 @@ import type {
   Animal,
   Bandits,
   Caravan,
+  Crew,
   Entity,
   Monster,
   Party,
@@ -31,6 +32,10 @@ import { GOOD_VALUE, isTradePlace, type Good, type Place, type Point } from './t
 
 function isSettlement(p: Place): boolean {
   return isTradePlace(p.kind)
+}
+
+function isLivestockBuyer(p: Place): boolean {
+  return p.kind === 'pasture' || p.kind === 'farm' || p.kind === 'village'
 }
 
 function blankEntity(ctx: SimContext, at: Point, hp: number) {
@@ -352,11 +357,7 @@ function chooseGoal(ctx: SimContext, p: Party): void {
     if (wolf && reachable(wolf))
       options.push({ weight: 0.6, value: { type: 'tame', targetId: wolf.id, placeId: null } })
   }
-  const farm = nearestPlace(
-    ctx,
-    p,
-    (place) => (place.kind === 'farm' || place.kind === 'village') && reachable(place),
-  )
+  const farm = nearestPlace(ctx, p, (place) => isLivestockBuyer(place) && reachable(place))
   if (farm) {
     const prey = findNearest(
       ctx,
@@ -467,7 +468,7 @@ function actOnGoal(ctx: SimContext, p: Party, target: Entity | Place): void {
         const farm = nearestPlace(
           ctx,
           p,
-          (place) => (place.kind === 'farm' || place.kind === 'village') && sameLand(ctx, p, place),
+          (place) => isLivestockBuyer(place) && sameLand(ctx, p, place),
         )
         ctx.log(
           'party',
@@ -747,10 +748,7 @@ export function updateBandits(ctx: SimContext, b: Bandits, dt: number): void {
             ? ctx.get(target.escortId)
             : undefined
         const victims = escort && distance(escort, target) < 5 ? [target, escort] : [target]
-        const what =
-          target.kind === 'caravan'
-            ? `the caravan from ${ctx.place(target.homeId).name}`
-            : (target as Party).name
+        const what = describe(ctx, target)
         startBattle(ctx, gang, victims, `Bandits ambushed ${what}`)
         return
       }
@@ -788,9 +786,10 @@ export function updateBandits(ctx: SimContext, b: Bandits, dt: number): void {
             ctx,
             b,
             range,
-            (e): e is Caravan | Party =>
+            (e): e is Caravan | Party | Crew =>
               e.battleId === null &&
               (e.kind === 'caravan' ||
+                e.kind === 'crew' ||
                 (e.kind === 'party' && partyPower(ctx, e) < entityPower(ctx, b) * 0.8)),
           )
       if (prey && sameLand(ctx, b, prey)) {

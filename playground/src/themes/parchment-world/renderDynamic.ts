@@ -1,7 +1,7 @@
 import type { Sprites } from './assets'
 import { daylight, seasonOf } from './clock'
 import { lerp, smoothstep } from './math'
-import { drawSprite, PLACE_SPRITE } from './renderStatic'
+import { drawSprite, PLACE_SPRITE, smoothPath } from './renderStatic'
 import type { Simulation } from './simulation'
 import type { Effect, EffectKind, WeatherKind } from './simTypes'
 import { cellCenter, isTradePlace, type SpriteName } from './types'
@@ -18,6 +18,8 @@ const FX_SPRITE: Partial<Record<EffectKind, SpriteName>> = {
   skull: 'icon_skull',
   treasure: 'icon_treasure',
   fire: 'icon_fire',
+  coin: 'icon_trade',
+  build: 'icon_build',
 }
 
 interface ActiveEffect extends Effect {
@@ -122,9 +124,17 @@ export function createDynamicLayer(sprites: Sprites): DynamicLayer {
     for (const { entity: e, x, y } of animator.update(sim.state.entities, now, dt)) {
       if (e.state === 'camp') drawCampfire(ctx, x + 0.9 * e.facing, y + 0.4, now, night)
       animator.draw(ctx, e, now, weather, e.id === hoverId)
-      if (e.kind === 'party') {
+      if (e.kind === 'party' || e.kind === 'crew') {
         const icon =
-          e.state === 'taming' ? 'icon_tame' : e.state === 'exploring' ? 'icon_treasure' : null
+          e.kind === 'crew'
+            ? e.phase === 'build' && e.state === 'work'
+              ? 'icon_build'
+              : null
+            : e.state === 'taming'
+              ? 'icon_tame'
+              : e.state === 'exploring'
+                ? 'icon_treasure'
+                : null
         if (icon) {
           const float = Math.sin(now * 2.2 + e.id) * 0.12
           drawSprite(ctx, sprites.get(icon), x, y - 2.8 + float, 0.9)
@@ -145,6 +155,38 @@ export function createDynamicLayer(sprites: Sprites): DynamicLayer {
     ctx.beginPath()
     ctx.ellipse(x, y - 0.15 * flicker, 0.14, 0.24 * flicker, 0, 0, Math.PI * 2)
     ctx.fill()
+  }
+
+  /** 施工中的道路:只畫工程隊已經鋪好的路段.完工後改由靜態圖層繪製. */
+  function drawRoadWorks(ctx: CanvasRenderingContext2D, sim: Simulation, scale: number): void {
+    ctx.save()
+    ctx.strokeStyle = 'rgba(88,58,32,0.62)'
+    ctx.lineWidth = Math.max(1.3 / scale, 0.08)
+    ctx.setLineDash([0.42, 0.3])
+    ctx.lineCap = 'round'
+    for (const e of sim.state.entities) {
+      if (e.kind !== 'crew' || e.done < 2) continue
+      const points = smoothPath(e.route.slice(0, e.done), 3)
+      ctx.beginPath()
+      points.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)))
+      ctx.stroke()
+    }
+    ctx.restore()
+  }
+
+  /** 牧場裡的牲畜.只是畫面效果:沿著固定的小範圍慢慢走動,不屬於模擬. */
+  function drawLivestock(ctx: CanvasRenderingContext2D, sim: Simulation, now: number): void {
+    const sheep = sprites.get('sheep')
+    for (const place of sim.world.places) {
+      if (place.kind !== 'pasture') continue
+      for (let i = 0; i < 4; i++) {
+        const seed = place.id * 7.3 + i * 2.1
+        const t = now * 0.05 + seed
+        const x = place.x + Math.cos(seed) * 1.7 + Math.sin(t) * 0.6
+        const y = place.y + 1.5 + Math.sin(seed * 1.7) * 0.5 + Math.sin(t * 0.7) * 0.2
+        drawSprite(ctx, sheep, x, y, 1.3, Math.cos(t) < 0)
+      }
+    }
   }
 
   function drawWorldState(ctx: CanvasRenderingContext2D, sim: Simulation, now: number): void {
@@ -443,7 +485,9 @@ export function createDynamicLayer(sprites: Sprites): DynamicLayer {
     draw(ctx, sim, view, now, dt, hoverId, speed) {
       updateClouds(sim, dt * speed)
       applyWorldTransform(ctx, view)
+      drawRoadWorks(ctx, sim, view.scale)
       drawWorldState(ctx, sim, now)
+      drawLivestock(ctx, sim, now)
       drawEntities(ctx, sim, now, dt, hoverId)
       drawBattles(ctx, sim, now)
       drawEffects(ctx, now)

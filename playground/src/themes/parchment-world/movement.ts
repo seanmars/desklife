@@ -16,12 +16,21 @@ export function distance(a: Point, b: Point): number {
   return Math.hypot(a.x - b.x, a.y - b.y)
 }
 
+/** 在水面上的單位:船,海蛇,漁船與搭船出海的殖民隊. */
+export function isAfloat(e: Entity): boolean {
+  return (
+    e.kind === 'ship' ||
+    e.kind === 'serpent' ||
+    e.kind === 'fisher' ||
+    (e.kind === 'crew' && e.phase === 'sail')
+  )
+}
+
 /** 依地形,道路與天氣調整速度.飛行與航行單位不受地形影響. */
 export function effectiveSpeed(ctx: SimContext, e: Entity, base: number): number {
   const weather = weatherSpeed(ctx.state.weather.kind)
   if (e.kind === 'dragon') return base
-  if (e.kind === 'ship' || e.kind === 'serpent')
-    return base * (ctx.state.weather.kind === 'storm' ? 0.6 : 1)
+  if (isAfloat(e)) return base * (ctx.state.weather.kind === 'storm' ? 0.6 : 1)
   const cell = cellIndex(ctx.world, e.x, e.y)
   const terrain = ctx.world.road[cell] ? 1.3 : (TERRAIN_SPEED[biomeAt(ctx.world, e.x, e.y)] ?? 1)
   return base * terrain * weather
@@ -43,6 +52,9 @@ const MOTION: Record<EntityKind, Motion> = {
   party: { accel: 6, arrive: 0.5 },
   bandits: { accel: 5, arrive: 0.5 },
   animal: { accel: 3, arrive: 0.4 },
+  crew: { accel: 10, arrive: 0.6 },
+  guards: { accel: 6, arrive: 0.5 },
+  fisher: { accel: 30, arrive: 1.5 },
 }
 
 const MIN_PACE = 0.15

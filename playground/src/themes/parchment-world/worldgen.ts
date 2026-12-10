@@ -228,6 +228,8 @@ interface Context {
   river: Uint8Array
   road: Uint8Array
   names: Set<string>
+  /** 只用在藍圖位置的裝飾,不影響主要的亂數序列. */
+  spareRng: Rng
 }
 
 function biomeOf(ctx: Context, cell: number): Biome {
@@ -794,16 +796,21 @@ function generateDecor(ctx: Context, places: Place[]): Decor[] {
     if (!rule || !rng.chance(rule.chance)) continue
     const x = (i % grid.width) + rng.range(0.1, 0.9)
     const y = Math.floor(i / grid.width) + rng.range(0.3, 1)
-    if (ctx.road[i] || ctx.river[i]) continue
-    if (places.some((p) => Math.abs(p.x - x) < 3.4 && y > p.y - 2.4 && y < p.y + 3.2)) continue
-    const choice = rng.weighted(rule.sprites.map((s) => ({ weight: s.weight, value: s })))
+    if (ctx.river[i]) continue
+    // 藍圖上的道路與聚落一開始還不存在,所以這些位置也要有裝飾.
+    // 它們用另一個亂數產生器,主要的亂數序列保持不變.模擬會在建設時移除它們.
+    const reserved =
+      ctx.road[i] === 1 ||
+      places.some((p) => Math.abs(p.x - x) < 3.4 && y > p.y - 2.4 && y < p.y + 3.2)
+    const pick = reserved ? ctx.spareRng : rng
+    const choice = pick.weighted(rule.sprites.map((s) => ({ weight: s.weight, value: s })))
     if (!choice) continue
     decor.push({
       sprite: choice.sprite,
       x,
       y,
-      size: rng.range(choice.size[0], choice.size[1]),
-      flip: rng.chance(0.4),
+      size: pick.range(choice.size[0], choice.size[1]),
+      flip: pick.chance(0.4),
     })
   }
   return decor
@@ -871,6 +878,7 @@ export function generateWorld(seed: string, width = WORLD_WIDTH, height = WORLD_
     river: new Uint8Array(width * height),
     road: new Uint8Array(width * height),
     names: new Set(),
+    spareRng: new Rng(hashSeed(`${seed}:decor`)),
   }
   const rivers = generateRivers(ctx)
   const places = generatePlaces(ctx)

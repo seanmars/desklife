@@ -1,18 +1,9 @@
-import {
-  createBandits,
-  createCaravan,
-  createParty,
-  createShip,
-  portsSharingWater,
-  updateBandits,
-  updateCaravan,
-  updateParty,
-  updateShip,
-} from './agents'
+import { createParty, updateBandits, updateCaravan, updateParty, updateShip } from './agents'
 import { DAYS_PER_SEASON, MINUTES_PER_DAY } from './clock'
 import { updateBattles } from './combat'
 import { ecologyHourly, randomHabitatPoint, spawnHerd, updateAnimal } from './ecology'
-import { caravanCap, economyHourly, eventsHourly, firesHourly, updateMonster } from './events'
+import { economyHourly, eventsHourly, firesHourly, updateMonster } from './events'
+import { buildWorld, growthHourly, startGrowth, updateCrew } from './growth'
 import { findPath } from './pathfinding'
 import { smoothRoute } from './routeSmoothing'
 import { hashSeed, Rng } from './random'
@@ -30,13 +21,14 @@ import {
   biomeAtCell,
   cellCenter,
   cellIndex,
-  isTradePlace,
+  isTown,
   isWater,
   type Biome,
   type Place,
   type Point,
   type World,
 } from './types'
+import { updateFisher, updateGuards } from './units'
 import { updateWeather } from './weather'
 
 /** 每個 sub-step 最多模擬幾分鐘,避免高倍速時單位一次跳太遠. */
@@ -81,15 +73,6 @@ const ROAD_COST: Record<Exclude<MoveProfile, 'ship'>, number> = {
   animal: 2,
 }
 
-const POPULATION: Partial<Record<Place['kind'], number>> = {
-  castle: 600,
-  town: 400,
-  port: 300,
-  village: 150,
-  mine: 100,
-  farm: 80,
-}
-
 export interface Simulation {
   readonly world: World
   readonly state: SimState
@@ -99,30 +82,20 @@ export interface Simulation {
   context: SimContext
 }
 
-function blankState(world: World): SimState {
-  const rng = new Rng(hashSeed(`${world.seed}:sim`))
+function blankState(source: World): SimState {
+  const rng = new Rng(hashSeed(`${source.seed}:sim`))
   const season = rng.int(0, 3)
-  const time = season * DAYS_PER_SEASON * MINUTES_PER_DAY + 7 * 60
-  const places: PlaceState[] = world.places.map((p) => ({
-    id: p.id,
-    wealth: isTradePlace(p.kind) ? rng.range(50, 100) : 0,
-    food: 30,
-    population: POPULATION[p.kind] ?? 0,
-    plagueUntil: 0,
-    festivalUntil: 0,
-    clearedUntil: 0,
-    exploredUntil: 0,
-    burnedUntil: 0,
-    eruptUntil: 0,
-    treasure: p.kind === 'camp' ? 20 : 0,
-  }))
+  const epoch = season * DAYS_PER_SEASON * MINUTES_PER_DAY
+  const time = epoch + 7 * 60
+  const start = startGrowth(source, time + rng.range(120, 300))
   return {
-    version: 1,
-    seed: world.seed,
-    width: world.width,
-    height: world.height,
+    version: 2,
+    seed: source.seed,
+    width: source.width,
+    height: source.height,
     rngState: rng.state,
     time,
+    epoch,
     nextId: 1,
     weather: {
       kind: 'clear',
@@ -130,7 +103,7 @@ function blankState(world: World): SimState {
       until: time + 300,
       windAngle: rng.range(0, Math.PI * 2),
     },
-    places,
+    places: start.places,
     entities: [],
     battles: [],
     fires: [],
@@ -138,27 +111,15 @@ function blankState(world: World): SimState {
     wildfire: null,
     log: [],
     stats: { trades: 0, battles: 0, tamed: 0, captured: 0, births: 0, deaths: 0, events: 0 },
+    growth: start.growth,
   }
 }
 
-function populate(ctx: SimContext, waterOf: (p: Place) => number): void {
+/** 開局只有一個村莊,一支冒險隊伍與野生動物.其餘的都由成長系統建出來. */
+function populate(ctx: SimContext): void {
   const { world, rng } = ctx
-  const settlements = world.places.filter((p) => isTradePlace(p.kind))
-  const caravans = Math.min(caravanCap(ctx), Math.round(settlements.length * 0.4))
-  for (let i = 0; i < caravans && settlements.length; i++)
-    ctx.add(createCaravan(ctx, rng.pick(settlements)))
-
-  const halls = settlements.filter((p) => p.kind === 'castle' || p.kind === 'town')
-  const parties = rng.int(2, 3)
-  for (let i = 0; i < parties && halls.length; i++) ctx.add(createParty(ctx, rng.pick(halls)))
-
-  for (const camp of world.places.filter((p) => p.kind === 'camp'))
-    ctx.add(createBandits(ctx, camp))
-
-  const ports = world.places.filter(
-    (p) => p.kind === 'port' && portsSharingWater(ctx, p, waterOf).length > 0,
-  )
-  for (let i = 0; i < Math.min(ports.length, 2); i++) ctx.add(createShip(ctx, ports[i]!))
+  const home = world.places.find((p) => isTown(p.kind))
+  if (home) ctx.add(createParty(ctx, home))
 
   for (const species of SPECIES_LIST) {
     const target = Math.round((world.capacity[species] ?? 0) * 0.65)
@@ -170,11 +131,19 @@ function populate(ctx: SimContext, waterOf: (p: Place) => number): void {
       spawned += spawnHerd(ctx, species, at, Math.min(rng.int(min, max), target - spawned)).length
     }
   }
-  ctx.log('event', `The chronicle of ${world.name} begins.`)
+  ctx.log(
+    'event',
+    home
+      ? `The chronicle of ${world.name} begins with the lonely village of ${home.name}.`
+      : `The chronicle of ${world.name} begins.`,
+  )
 }
 
-export function createSimulation(world: World, saved?: SimState): Simulation {
-  const state = saved ?? blankState(world)
+export function createSimulation(source: World, saved?: SimState): Simulation {
+  const state = saved ?? blankState(source)
+  // 加入 epoch 之前的存檔沒有這個欄位.
+  state.epoch ??= 0
+  const world = buildWorld(source, state)
   const rng = new Rng(state.rngState)
   const byId = new Map<number, Entity>(state.entities.map((e) => [e.id, e]))
   const placeStates = new Map<number, PlaceState>(state.places.map((p) => [p.id, p]))
@@ -229,6 +198,7 @@ export function createSimulation(world: World, saved?: SimState): Simulation {
 
   const ctx: SimContext = {
     world,
+    blueprint: source.places,
     state,
     rng,
     get: (id) => byId.get(id),
@@ -264,6 +234,14 @@ export function createSimulation(world: World, saved?: SimState): Simulation {
       const ps = placeStates.get(id)
       if (!ps) throw new Error(`Unknown place state ${id}`)
       return ps
+    },
+    addPlace(place, placeState) {
+      world.places.push(place)
+      state.places.push(placeState)
+      placeStates.set(place.id, placeState)
+    },
+    invalidatePaths() {
+      pathCache.clear()
     },
     path(profile, from, to, request) {
       const key = request?.cacheKey
@@ -338,7 +316,7 @@ export function createSimulation(world: World, saved?: SimState): Simulation {
     },
   }
 
-  if (!saved) populate(ctx, waterOf)
+  if (!saved) populate(ctx)
   state.rngState = rng.state
 
   function updateEntity(e: Entity, dt: number): void {
@@ -356,12 +334,19 @@ export function createSimulation(world: World, saved?: SimState): Simulation {
       case 'dragon':
       case 'serpent':
         return updateMonster(ctx, e, dt)
+      case 'crew':
+        return updateCrew(ctx, e, dt)
+      case 'guards':
+        return updateGuards(ctx, e, dt)
+      case 'fisher':
+        return updateFisher(ctx, e, dt)
     }
   }
 
   function hourly(): void {
     ecologyHourly(ctx)
-    economyHourly(ctx, waterOf)
+    economyHourly(ctx)
+    growthHourly(ctx)
     eventsHourly(ctx)
     firesHourly(ctx)
   }

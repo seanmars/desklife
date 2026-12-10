@@ -1,7 +1,8 @@
-import { createBandits, createCaravan, createParty, createShip, portsSharingWater } from './agents'
+import { createBandits, createCaravan, createParty } from './agents'
 import { isNight, seasonOf } from './clock'
 import { startBattle } from './combat'
 import { randomHabitatPoint, spawnHerd } from './ecology'
+import { commitPlace, freeBlueprint, gainCoin } from './growth'
 import { distance, effectiveSpeed, findNearest, idle, moveAlong, moveToward } from './movement'
 import { monsterName } from './names'
 import type { Entity, Monster, Ship, SimContext } from './simTypes'
@@ -10,11 +11,13 @@ import {
   biomeAtCell,
   cellCenter,
   cellIndex,
+  isTown,
   isTradePlace,
   isWater,
   type Place,
   type Point,
 } from './types'
+import { canFish, createFisher } from './units'
 import { isWet } from './weather'
 
 const DAY = 1440
@@ -36,20 +39,59 @@ const PRODUCTION: Partial<Record<Place['kind'], number>> = {
   town: 0.6,
   castle: 0.5,
   mine: 0.3,
+  pasture: 1.5,
+  lumber: 0.4,
+}
+
+/** 人口上限.聚落長到上限後,要升級才會繼續成長. */
+const POPULATION_CAP: Partial<Record<Place['kind'], number>> = {
+  castle: 900,
+  town: 420,
+  port: 320,
+  village: 160,
+  mine: 120,
+  farm: 90,
+  lumber: 60,
+  pasture: 50,
 }
 
 export function caravanCap(ctx: SimContext): number {
-  return Math.min(12, Math.max(3, Math.round(settlements(ctx).length * 0.6)))
+  const base = Math.min(12, Math.max(1, Math.round(settlements(ctx).length * 0.5)))
+  return base + ctx.state.growth.level
 }
 
 function partyCap(ctx: SimContext): number {
-  return Math.min(6, Math.max(2, Math.round(settlements(ctx).length / 4)))
+  const base = Math.min(6, Math.max(1, Math.round(settlements(ctx).length / 4)))
+  return base + Math.floor(ctx.state.growth.level / 2)
 }
 
-export function economyHourly(ctx: SimContext, waterOf: (p: Place) => number): void {
+const SUPPLY: Partial<Record<Place['kind'], { food: number; wealth: number }>> = {
+  farm: { food: 1.5, wealth: 0 },
+  pasture: { food: 0.8, wealth: 0.05 },
+  lumber: { food: 0, wealth: 0.15 },
+  mine: { food: 0, wealth: 0.2 },
+}
+
+function nearestTown(ctx: SimContext, from: Place): Place | null {
+  let best: Place | null = null
+  let bestDist = 12
+  for (const p of ctx.world.places) {
+    if (!isTown(p.kind) || p.landmass !== from.landmass) continue
+    const d = distance(p, from)
+    if (d < bestDist) {
+      best = p
+      bestDist = d
+    }
+  }
+  return best
+}
+
+export function economyHourly(ctx: SimContext): void {
   const { state, rng } = ctx
   const season = seasonOf(state.time)
   const yieldFactor = { spring: 1, summer: 1.2, autumn: 1.4, winter: 0.4 }[season]
+  // 至少要有兩個聚落才有生意可做.
+  const trading = settlements(ctx).length >= 2
   for (const place of settlements(ctx)) {
     const ps = ctx.placeState(place.id)
     ps.food += (PRODUCTION[place.kind] ?? 0) * yieldFactor
@@ -57,8 +99,18 @@ export function economyHourly(ctx: SimContext, waterOf: (p: Place) => number): v
     if (ps.food < 0) {
       ps.food = 0
       ps.population *= 0.995
-    } else if (ps.food > ps.population * 0.1) {
+    } else if (ps.food > ps.population * 0.1 && ps.population < (POPULATION_CAP[place.kind] ?? 0)) {
       ps.population *= 1.002
+    }
+    // 農田與牧場供應最近的聚落糧食;伐木場與礦場讓它更富有.
+    const supply = SUPPLY[place.kind]
+    if (supply) {
+      const town = nearestTown(ctx, place)
+      if (town) {
+        const home = ctx.placeState(town.id)
+        home.food += supply.food * yieldFactor
+        home.wealth += supply.wealth
+      }
     }
     if (ps.plagueUntil > state.time) ps.population *= 0.993
     ps.wealth =
@@ -68,6 +120,7 @@ export function economyHourly(ctx: SimContext, waterOf: (p: Place) => number): v
     const festival = ps.festivalUntil > state.time ? 2 : 1
     if (
       !plagued &&
+      trading &&
       ps.wealth > 45 &&
       count(ctx, 'caravan') < caravanCap(ctx) &&
       rng.chance(0.05 * festival)
@@ -77,7 +130,9 @@ export function economyHourly(ctx: SimContext, waterOf: (p: Place) => number): v
     }
   }
 
-  const halls = settlements(ctx).filter((p) => p.kind === 'castle' || p.kind === 'town')
+  // 還沒有城鎮時,冒險者在村莊集結.
+  const large = settlements(ctx).filter((p) => p.kind === 'castle' || p.kind === 'town')
+  const halls = large.length ? large : settlements(ctx).filter((p) => isTown(p.kind))
   if (halls.length && count(ctx, 'party') < partyCap(ctx) && rng.chance(0.03)) {
     const hall = rng.pick(halls)
     const party = createParty(ctx, hall)
@@ -99,11 +154,12 @@ export function economyHourly(ctx: SimContext, waterOf: (p: Place) => number): v
     }
   }
 
-  const ports = ctx.world.places.filter(
-    (p) => p.kind === 'port' && portsSharingWater(ctx, p, waterOf).length > 0,
+  const fishers = ctx.state.entities.filter((e) => e.kind === 'fisher')
+  const idlePorts = ctx.world.places.filter(
+    (p) => p.kind === 'port' && canFish(ctx, p) && !fishers.some((f) => f.portId === p.id),
   )
-  if (ports.length && count(ctx, 'ship') < Math.min(ports.length, 5) && rng.chance(0.06)) {
-    ctx.add(createShip(ctx, rng.pick(ports)))
+  if (idlePorts.length && fishers.length < 2 + ctx.state.growth.level && rng.chance(0.08)) {
+    ctx.add(createFisher(ctx, rng.pick(idlePorts)))
   }
 }
 
@@ -254,7 +310,9 @@ export function updateMonster(ctx: SimContext, m: Monster, dt: number): void {
       return
     case 'leave': {
       const edge = { x: m.x < ctx.world.width / 2 ? -6 : ctx.world.width + 6, y: m.y - 10 }
-      if (moveToward(m, edge, 9, dt)) ctx.remove(m.id)
+      // 目標點跟著龍移動,所以要用「飛出地圖」判斷離開,否則龍永遠到不了.
+      const gone = m.x < -5 || m.x > ctx.world.width + 5 || m.y < -5
+      if (moveToward(m, edge, 9, dt) || gone) ctx.remove(m.id)
       return
     }
     default:
@@ -335,7 +393,7 @@ const EVENTS: Record<string, WorldEvent> = {
     },
   },
   plague: {
-    chance: () => 0.004,
+    chance: (ctx) => (settlements(ctx).length >= 3 ? 0.004 : 0),
     run: (ctx) => {
       const place = pickSettlement(ctx, (p) => ctx.placeState(p.id).plagueUntil < ctx.state.time)
       if (!place) return false
@@ -367,7 +425,10 @@ const EVENTS: Record<string, WorldEvent> = {
     },
   },
   dragon: {
-    chance: (ctx) => (count(ctx, 'dragon') ? 0 : 0.003),
+    chance: (ctx) => {
+      const towns = settlements(ctx).filter((p) => isTown(p.kind)).length
+      return count(ctx, 'dragon') || towns < 3 ? 0 : 0.003
+    },
     run: (ctx) => {
       const lair =
         ctx.world.places.find((p) => p.kind === 'volcano') ??
@@ -428,7 +489,7 @@ const EVENTS: Record<string, WorldEvent> = {
       const mine = pickSettlement(ctx, (p) => p.kind === 'mine')
       if (!mine) return false
       ctx.placeState(mine.id).wealth += 60
-      ctx.add(createCaravan(ctx, mine))
+      if (settlements(ctx).length >= 2) ctx.add(createCaravan(ctx, mine))
       ctx.log('event', `Miners struck a rich vein of silver at ${mine.name}!`)
       return true
     },
@@ -478,6 +539,189 @@ const EVENTS: Record<string, WorldEvent> = {
       ps.food += 40
       ps.wealth += 10
       ctx.log('event', `A bountiful harvest fills the granaries of ${farm.name}.`)
+      return true
+    },
+  },
+  royalGrant: {
+    chance: () => 0.003,
+    run: (ctx) => {
+      const amount = Math.round(ctx.rng.range(40, 90) * (1 + 0.1 * ctx.state.growth.level))
+      gainCoin(ctx, amount)
+      ctx.log('growth', `A royal grant of ${amount} coin arrived to fund new works.`)
+      return true
+    },
+  },
+  heist: {
+    chance: (ctx) => (ctx.state.growth.coin > 60 && count(ctx, 'bandits') ? 0.006 : 0),
+    run: (ctx) => {
+      const gang = ctx.state.entities.find((e) => e.kind === 'bandits')
+      const growth = ctx.state.growth
+      if (!gang || gang.kind !== 'bandits' || growth.coin < 1) return false
+      const stolen = Math.round(growth.coin * ctx.rng.range(0.15, 0.3))
+      growth.coin -= stolen
+      const camp = ctx.place(gang.campId)
+      ctx.placeState(camp.id).treasure += stolen
+      ctx.log(
+        'event',
+        `Thieves from ${camp.name} robbed the tax wagons and carried off ${stolen} coin.`,
+      )
+      return true
+    },
+  },
+  drought: {
+    chance: (ctx) =>
+      seasonOf(ctx.state.time) === 'summer' && !isWet(ctx.state.weather.kind) ? 0.008 : 0,
+    run: (ctx) => {
+      const centre = pickSettlement(ctx, (p) => p.kind === 'farm' || p.kind === 'village')
+      if (!centre) return false
+      for (const place of settlements(ctx)) {
+        if (distance(place, centre) < 25) ctx.placeState(place.id).food *= 0.5
+      }
+      ctx.log('nature', `A drought parched the fields around ${centre.name}.`)
+      return true
+    },
+  },
+  flood: {
+    chance: (ctx) =>
+      ctx.state.weather.kind === 'rain' || ctx.state.weather.kind === 'storm' ? 0.01 : 0,
+    run: (ctx) => {
+      const { world } = ctx
+      const place = pickSettlement(ctx, (p) => {
+        for (let dy = -2; dy <= 2; dy++) {
+          for (let dx = -2; dx <= 2; dx++) {
+            if (world.river[cellIndex(world, p.x + dx, p.y + dy)]) return true
+          }
+        }
+        return false
+      })
+      if (!place) return false
+      const ps = ctx.placeState(place.id)
+      ps.wealth *= 0.8
+      ps.food *= 0.7
+      ctx.log('nature', `The river burst its banks and flooded the streets of ${place.name}.`)
+      return true
+    },
+  },
+  hardWinter: {
+    chance: (ctx) => (seasonOf(ctx.state.time) === 'winter' ? 0.012 : 0),
+    run: (ctx) => {
+      const place = pickSettlement(
+        ctx,
+        (p) => p.kind === 'village' || p.kind === 'farm' || p.kind === 'pasture',
+      )
+      if (!place) return false
+      const wolves = ctx.state.entities.filter(
+        (e) => e.kind === 'animal' && e.species === 'wolf',
+      ).length
+      if (wolves > (ctx.world.capacity.wolf ?? 0) + 3) return false
+      for (let tries = 0; tries < 12; tries++) {
+        const at = {
+          x: place.x + ctx.rng.range(-7, 7),
+          y: place.y + ctx.rng.range(-7, 7),
+        }
+        const cell = cellIndex(ctx.world, at.x, at.y)
+        if (ctx.world.landmass[cell] !== place.landmass || distance(at, place) < 4) continue
+        for (const wolf of spawnHerd(ctx, 'wolf', at, ctx.rng.int(2, 3))) wolf.hunger = 1.5
+        ctx.log('nature', `Hunger drove a wolf pack down from the wilds toward ${place.name}.`)
+        return true
+      }
+      return false
+    },
+  },
+  tournament: {
+    chance: () => 0.005,
+    run: (ctx) => {
+      const castle = pickSettlement(
+        ctx,
+        (p) => p.kind === 'castle' && ctx.placeState(p.id).plagueUntil < ctx.state.time,
+      )
+      if (!castle) return false
+      const ps = ctx.placeState(castle.id)
+      ps.festivalUntil = ctx.state.time + DAY
+      ps.wealth += 20
+      for (const e of ctx.state.entities) {
+        if (e.kind === 'party' && distance(e, castle) < 45) e.xp += 15
+      }
+      gainCoin(ctx, 15)
+      ctx.log('event', `Knights and companies gather for a grand tournament at ${castle.name}.`)
+      return true
+    },
+  },
+  treasureShip: {
+    chance: (ctx) => (count(ctx, 'ship') ? 0.003 : 0),
+    run: (ctx) => {
+      const port = pickSettlement(ctx, (p) => p.kind === 'port')
+      if (!port) return false
+      const amount = ctx.rng.int(40, 90)
+      gainCoin(ctx, amount)
+      ctx.placeState(port.id).wealth += 20
+      ctx.fx('treasure', port.x, port.y)
+      ctx.log('growth', `A treasure ship unloaded ${amount} coin for the crown at ${port.name}.`)
+      return true
+    },
+  },
+  banditCamp: {
+    chance: (ctx) => {
+      const camps = ctx.world.places.filter((p) => p.kind === 'camp').length
+      return settlements(ctx).length >= 4 && camps < 3 ? 0.004 : 0
+    },
+    run: (ctx) => {
+      const sites = freeBlueprint(ctx, ['camp'])
+      if (!sites.length) return false
+      const site = ctx.rng.pick(sites)
+      const camp = commitPlace(ctx, { x: site.x, y: site.y }, 'camp', site.name)
+      ctx.placeState(camp.id).treasure = 20
+      ctx.add(createBandits(ctx, camp))
+      ctx.log('event', `Outlaws drawn by the realm's wealth pitched a camp at ${camp.name}.`)
+      return true
+    },
+  },
+  migrants: {
+    chance: () => 0.006,
+    run: (ctx) => {
+      const place = pickSettlement(ctx, (p) => isTown(p.kind))
+      if (!place) return false
+      const people = ctx.rng.int(8, 20)
+      ctx.placeState(place.id).population += people
+      ctx.log('event', `${people} wanderers from distant lands settled in ${place.name}.`)
+      return true
+    },
+  },
+  mineCollapse: {
+    chance: () => 0.003,
+    run: (ctx) => {
+      const mine = pickSettlement(ctx, (p) => p.kind === 'mine')
+      if (!mine) return false
+      const ps = ctx.placeState(mine.id)
+      ps.population *= 0.8
+      ps.wealth *= 0.6
+      ctx.fx('skull', mine.x, mine.y)
+      ctx.log('event', `A tunnel collapsed in the mine of ${mine.name}. The shafts fell silent.`)
+      return true
+    },
+  },
+  blight: {
+    chance: (ctx) => (seasonOf(ctx.state.time) === 'winter' ? 0 : 0.004),
+    run: (ctx) => {
+      const farm = pickSettlement(ctx, (p) => p.kind === 'farm')
+      if (!farm) return false
+      ctx.placeState(farm.id).food = 0
+      for (const place of settlements(ctx)) {
+        if (isTown(place.kind) && distance(place, farm) < 12) ctx.placeState(place.id).food *= 0.5
+      }
+      ctx.log('nature', `A blight withered the crops of ${farm.name}.`)
+      return true
+    },
+  },
+  timberRush: {
+    chance: () => 0.005,
+    run: (ctx) => {
+      const camp = pickSettlement(ctx, (p) => p.kind === 'lumber')
+      if (!camp) return false
+      ctx.placeState(camp.id).wealth += 40
+      gainCoin(ctx, 12)
+      if (settlements(ctx).length >= 2) ctx.add(createCaravan(ctx, camp))
+      ctx.log('event', `Loggers at ${camp.name} felled a stand of ancient oaks worth a fortune.`)
       return true
     },
   },

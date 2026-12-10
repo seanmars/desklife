@@ -1,5 +1,6 @@
 import { loadSprites, type Sprites } from './assets'
 import { formatClock, dayOf, seasonOf } from './clock'
+import { growthSummary, type GrowthSummary } from './growth'
 import { inspectAt, type Inspection } from './inspect'
 import { deserializeState, loadFromStorage, saveToStorage, serializeState } from './persistence'
 import { randomSeed } from './random'
@@ -31,6 +32,7 @@ export interface HudSnapshot {
   counts: HudCount[]
   log: LogEntry[]
   summary: WorldSummary
+  growth: GrowthSummary
   generatedSprites: number
 }
 
@@ -41,6 +43,8 @@ export interface ParchmentWorldOptions {
 
 export interface ParchmentWorldApp {
   generate(seed: string): void
+  /** 用同一個種子從頭開始. */
+  restart(): void
   setSpeed(speed: number): void
   setPaused(paused: boolean): void
   resize(cssWidth: number, cssHeight: number): void
@@ -63,6 +67,7 @@ export function createParchmentWorld(
   let dynamic: DynamicLayer | null = null
   let staticLayer: HTMLCanvasElement | null = null
   let staticKey = ''
+  let lastStaticAt = 0
   let view: Viewport | null = null
   let cssSize = { width: 0, height: 0 }
   let speed = 1
@@ -85,10 +90,11 @@ export function createParchmentWorld(
 
   function rebuildStatic(): void {
     if (!sprites || !view) return
-    const key = `${sim.world.seed}:${view.width}x${view.height}`
+    const key = `${sim.world.seed}:${view.width}x${view.height}:${sim.state.growth.revision}`
     if (key === staticKey) return
     staticLayer = renderStaticMap(sim.world, view, sprites)
     staticKey = key
+    lastStaticAt = performance.now()
   }
 
   function scheduleRebuild(delay: number): void {
@@ -106,7 +112,10 @@ export function createParchmentWorld(
       'party',
       'caravan',
       'bandits',
+      'guards',
+      'crew',
       'ship',
+      'fisher',
       ...SPECIES_LIST.map((s) => SPECIES[s].label),
       'dragon',
       'serpent',
@@ -114,15 +123,20 @@ export function createParchmentWorld(
     options.onHud({
       worldName: sim.world.name,
       seed: sim.world.seed,
-      day: dayOf(sim.state.time),
+      day: dayOf(sim.state.time - sim.state.epoch),
       clock: formatClock(sim.state.time),
       season: seasonOf(sim.state.time),
       weather: sim.state.weather.kind,
       counts: order
         .filter((label) => counts.has(label))
         .map((label) => ({ label, value: counts.get(label)! })),
-      log: sim.state.log.slice(-12).reverse(),
+      // 紀錄的時間改成從第 1 天起算,和面板上的日期一致.
+      log: sim.state.log
+        .slice(-12)
+        .reverse()
+        .map((entry) => ({ ...entry, time: entry.time - sim.state.epoch })),
       summary: sim.world.summary,
+      growth: growthSummary(sim.context),
       generatedSprites: sprites?.loaded ?? 0,
     })
   }
@@ -133,6 +147,8 @@ export function createParchmentWorld(
     lastFrame = now
     if (!paused) sim.step(dt * speed * GAME_MINUTES_PER_SECOND)
     const seconds = now / 1000
+    // 建設會改變地圖.重畫靜態圖層的成本高,所以最多每 1.5 秒重畫一次.
+    if (staticLayer && now - lastStaticAt > 1500) rebuildStatic()
     if (view && staticLayer && dynamic) {
       dynamic.addEffects(sim.drainEffects(), seconds)
       ctx.setTransform(1, 0, 0, 1, 0, 0)
@@ -171,6 +187,10 @@ export function createParchmentWorld(
   return {
     generate(seed) {
       setSimulation(createSimulation(generateWorld(seed.trim() || randomSeed())))
+    },
+    restart() {
+      setSimulation(createSimulation(generateWorld(sim.world.seed)))
+      if (storage) saveToStorage(storage, sim.state)
     },
     setSpeed(value) {
       speed = value
