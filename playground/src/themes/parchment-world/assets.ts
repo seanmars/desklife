@@ -12,7 +12,7 @@ const URLS = import.meta.glob('../../../res/ParchmentWorld/*.png', {
 
 export interface Sprites {
   get(name: SpriteKey): SpriteImage
-  /** 由 agy 產生的真實圖片數量,其餘使用程序化 fallback. */
+  /** 成功載入的圖片數量,載入失敗的素材使用 fallback 佔位圖. */
   loaded: number
 }
 

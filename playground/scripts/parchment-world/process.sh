@@ -12,7 +12,8 @@ for raw in "$RES"/raw/*.png; do
     continue
   fi
   # 左上角已經透明代表 raw 圖本身有 alpha, 不需要 floodfill 去白底.
-  cutout=()
+  # 透明底圖的背景會殘留極低的 alpha, 會擋住 trim, 所以把 8% 以下的 alpha 歸零.
+  cutout=(-channel A -level 8%,100% +channel)
   if [ "$(magick "$raw" -alpha set -format '%[fx:p{0,0}.a<0.5]' info:)" != 1 ]; then
     cutout=(-fuzz 12% -fill none
       -draw "color 0,0 floodfill" -draw "color %[fx:w-1],0 floodfill"
