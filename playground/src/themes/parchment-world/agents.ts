@@ -884,6 +884,12 @@ export function updateShip(
         return
       }
       if (moveAlong(s, effectiveSpeed(ctx, s, 4.5), dt)) {
+        // 逃跑路徑的終點不是泊位.回到 sail 狀態,下一個 tick 重新規劃到泊位的路徑.
+        if (distance(s, berth) > 0.5) {
+          s.path = []
+          s.state = 'sail'
+          return
+        }
         const ps = ctx.placeState(dest.id)
         const value = Math.round(ctx.rng.range(20, 45))
         ps.wealth += value * 0.5

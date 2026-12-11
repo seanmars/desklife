@@ -1,9 +1,9 @@
 import { createParty, updateBandits, updateCaravan, updateParty, updateShip } from './agents'
 import { DAYS_PER_SEASON, MINUTES_PER_DAY } from './clock'
 import { updateBattles } from './combat'
-import { ecologyHourly, randomHabitatPoint, spawnHerd, updateAnimal } from './ecology'
-import { economyHourly, eventsHourly, firesHourly, updateMonster } from './events'
-import { buildWorld, growthHourly, startGrowth, updateCrew } from './growth'
+import { ecologyPulse, randomHabitatPoint, spawnHerd, updateAnimal } from './ecology'
+import { economyPulse, eventsPulse, firesPulse, updateMonster } from './events'
+import { buildWorld, growthPulse, startGrowth, updateCrew } from './growth'
 import { findPath } from './pathfinding'
 import { smoothRoute } from './routeSmoothing'
 import { hashSeed, Rng } from './random'
@@ -34,6 +34,9 @@ import { updateWeather } from './weather'
 /** 每個 sub-step 最多模擬幾分鐘,避免高倍速時單位一次跳太遠. */
 const MAX_SUBSTEP = 5
 const LOG_LIMIT = 80
+/** 週期流程的間隔是這個範圍內的隨機分鐘數. */
+const PULSE_MIN = 15
+const PULSE_MAX = 45
 
 const MOVE_COST: Record<Exclude<MoveProfile, 'ship'>, Partial<Record<Biome, number>>> = {
   caravan: {
@@ -96,6 +99,8 @@ function blankState(source: World): SimState {
     rngState: rng.state,
     time,
     epoch,
+    lastPulse: time,
+    nextPulse: time + rng.range(PULSE_MIN, PULSE_MAX),
     nextId: 1,
     weather: {
       kind: 'clear',
@@ -143,6 +148,9 @@ export function createSimulation(source: World, saved?: SimState): Simulation {
   const state = saved ?? blankState(source)
   // 加入 epoch 之前的存檔沒有這個欄位.
   state.epoch ??= 0
+  // 加入 nextPulse 之前的存檔沒有這個欄位.下一個 tick 就執行一次流程.
+  state.nextPulse ??= state.time
+  state.lastPulse ??= state.time - 60
   const world = buildWorld(source, state)
   const rng = new Rng(state.rngState)
   const byId = new Map<number, Entity>(state.entities.map((e) => [e.id, e]))
@@ -343,19 +351,22 @@ export function createSimulation(source: World, saved?: SimState): Simulation {
     }
   }
 
-  function hourly(): void {
-    ecologyHourly(ctx)
-    economyHourly(ctx)
-    growthHourly(ctx)
-    eventsHourly(ctx)
-    firesHourly(ctx)
+  function pulse(hours: number): void {
+    ecologyPulse(ctx, hours)
+    economyPulse(ctx, hours)
+    growthPulse(ctx, hours)
+    eventsPulse(ctx, hours)
+    firesPulse(ctx, hours)
   }
 
   function tick(dt: number): void {
-    const hourBefore = Math.floor(state.time / 60)
     state.time += dt
     updateWeather(ctx)
-    if (Math.floor(state.time / 60) !== hourBefore) hourly()
+    if (state.time >= state.nextPulse) {
+      pulse((state.time - state.lastPulse) / 60)
+      state.lastPulse = state.time
+      state.nextPulse = state.time + rng.range(PULSE_MIN, PULSE_MAX)
+    }
     for (const e of state.entities.slice()) {
       if (byId.has(e.id)) updateEntity(e, dt)
     }

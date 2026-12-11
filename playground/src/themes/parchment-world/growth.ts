@@ -1,5 +1,5 @@
 import { createShip } from './agents'
-import { isNight } from './clock'
+import { chanceOver, isNight } from './clock'
 import { capitalize, describe } from './combat'
 import { distance, effectiveSpeed, idle, moveAlong } from './movement'
 import { placeName } from './names'
@@ -857,9 +857,9 @@ function planProject(ctx: SimContext, kind: ProjectKind): Project | null {
 }
 
 /** 伐木場慢慢砍掉周圍的樹,木材讓伐木場變富有. */
-function lumberWork(ctx: SimContext): void {
+function lumberWork(ctx: SimContext, hours: number): void {
   for (const place of ctx.world.places) {
-    if (place.kind !== 'lumber' || !ctx.rng.chance(0.04)) continue
+    if (place.kind !== 'lumber' || !ctx.rng.chance(chanceOver(0.04, hours))) continue
     const ps = ctx.placeState(place.id)
     const felled = ps.felled ?? 0
     if (felled >= MAX_FELLED) continue
@@ -870,7 +870,7 @@ function lumberWork(ctx: SimContext): void {
   }
 }
 
-export function growthHourly(ctx: SimContext): void {
+export function growthPulse(ctx: SimContext, hours: number): void {
   const { state, rng } = ctx
   const growth = state.growth
   if (state.time >= growth.nextIncomeAt) {
@@ -883,8 +883,8 @@ export function growthHourly(ctx: SimContext): void {
     if (seat && rng.chance(0.3))
       ctx.log('growth', `Tithes worth ${amount} coin reached the treasury at ${seat.name}.`)
   }
-  lumberWork(ctx)
-  if (crews(ctx).length >= maxCrews(growth.level) || !rng.chance(0.25)) return
+  lumberWork(ctx, hours)
+  if (crews(ctx).length >= maxCrews(growth.level) || !rng.chance(chanceOver(0.25, hours))) return
   // 依需求抽一種工程.錢不夠時不動工,讓國庫繼續累積.
   const kind = rng.weighted(projectWeights(ctx))
   const project = kind ? planProject(ctx, kind) : null

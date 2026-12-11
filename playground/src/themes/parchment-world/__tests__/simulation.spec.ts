@@ -52,6 +52,26 @@ describe('simulation', () => {
     expect(serializeState(a.state, 0)).toBe(serializeState(b.state, 0))
   })
 
+  it('schedules the periodic pulse 15 to 45 minutes apart', () => {
+    const sim = createSimulation(world)
+    const gaps: number[] = []
+    let last = sim.state.nextPulse
+    expect(last - sim.state.time).toBeGreaterThanOrEqual(15)
+    expect(last - sim.state.time).toBeLessThanOrEqual(45)
+    for (let i = 0; i < 1440; i++) {
+      sim.step(1)
+      if (sim.state.nextPulse === last) continue
+      gaps.push(sim.state.nextPulse - sim.state.time)
+      last = sim.state.nextPulse
+    }
+    expect(gaps.length).toBeGreaterThan(1440 / 45 - 1)
+    for (const gap of gaps) {
+      expect(gap).toBeGreaterThanOrEqual(15)
+      expect(gap).toBeLessThanOrEqual(45)
+    }
+    expect(new Set(gaps).size).toBeGreaterThan(1)
+  })
+
   it('keeps animal populations within the carrying capacity over ten days', () => {
     const sim = run(1440 * 10)
     for (const species of SPECIES_LIST) {

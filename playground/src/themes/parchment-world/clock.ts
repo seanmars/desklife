@@ -45,3 +45,8 @@ export function formatClock(time: number): string {
 export function formatStamp(time: number): string {
   return `Day ${dayOf(time)}, ${formatClock(time)}`
 }
+
+/** 把每小時的機率換算成 hours 小時內至少發生一次的機率. */
+export function chanceOver(perHour: number, hours: number): number {
+  return 1 - (1 - Math.min(1, Math.max(0, perHour))) ** hours
+}

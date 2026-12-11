@@ -227,6 +227,10 @@ export interface SimState {
    * 所以 time 不是從 0 開始.顯示日期時要先減掉 epoch.
    */
   epoch: number
+  /** 下一次執行週期流程 (生態,經濟,成長,事件,火災) 的 time. */
+  nextPulse: number
+  /** 上一次執行週期流程的 time.流程的效果依兩次之間的時間縮放. */
+  lastPulse: number
   nextId: number
   weather: WeatherState
   places: PlaceState[]

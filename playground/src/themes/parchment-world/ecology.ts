@@ -1,4 +1,4 @@
-import { seasonOf, isNight } from './clock'
+import { chanceOver, seasonOf, isNight } from './clock'
 import { startBattle } from './combat'
 import {
   distance,
@@ -313,8 +313,8 @@ function stalk(ctx: SimContext, a: Animal, speed: number, dt: number): void {
   moveToward(a, target, speed * 1.2, dt)
 }
 
-/** 每小時一次:依 logistic 成長與季節產生新個體,滅絕時偶爾從外地遷入. */
-export function ecologyHourly(ctx: SimContext): void {
+/** 每次週期流程一次,hours 是距離上一次流程的小時數:依 logistic 成長與季節產生新個體,滅絕時偶爾從外地遷入. */
+export function ecologyPulse(ctx: SimContext, hours: number): void {
   const season = seasonOf(ctx.state.time)
   for (const species of SPECIES_LIST) {
     const info = SPECIES[species]
@@ -324,7 +324,7 @@ export function ecologyHourly(ctx: SimContext): void {
       (e): e is Animal => e.kind === 'animal' && e.species === species && e.ownerId === null,
     )
     if (wild.length === 0) {
-      if (ctx.rng.chance(0.015)) {
+      if (ctx.rng.chance(chanceOver(0.015, hours))) {
         const at = randomHabitatPoint(ctx, species)
         if (at) {
           spawnHerd(ctx, species, at, ctx.rng.int(info.herd[0], info.herd[1]))
@@ -338,7 +338,11 @@ export function ecologyHourly(ctx: SimContext): void {
     }
     const parents = info.predator ? wild.filter((a) => a.hunger < 0.6) : wild
     const expected =
-      parents.length * info.breedRate * Math.max(0, 1 - wild.length / cap) * BREED_SEASON[season]
+      parents.length *
+      info.breedRate *
+      Math.max(0, 1 - wild.length / cap) *
+      BREED_SEASON[season] *
+      hours
     const births = Math.floor(expected) + (ctx.rng.chance(expected % 1) ? 1 : 0)
     for (let i = 0; i < births; i++) {
       const parent = ctx.rng.pick(parents)

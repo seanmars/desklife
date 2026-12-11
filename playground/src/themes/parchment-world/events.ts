@@ -1,5 +1,5 @@
 import { createBandits, createCaravan, createParty } from './agents'
-import { isNight, seasonOf } from './clock'
+import { chanceOver, isNight, seasonOf } from './clock'
 import { startBattle } from './combat'
 import { randomHabitatPoint, spawnHerd } from './ecology'
 import { commitPlace, freeBlueprint, gainCoin } from './growth'
@@ -86,7 +86,7 @@ function nearestTown(ctx: SimContext, from: Place): Place | null {
   return best
 }
 
-export function economyHourly(ctx: SimContext): void {
+export function economyPulse(ctx: SimContext, hours: number): void {
   const { state, rng } = ctx
   const season = seasonOf(state.time)
   const yieldFactor = { spring: 1, summer: 1.2, autumn: 1.4, winter: 0.4 }[season]
@@ -94,13 +94,13 @@ export function economyHourly(ctx: SimContext): void {
   const trading = settlements(ctx).length >= 2
   for (const place of settlements(ctx)) {
     const ps = ctx.placeState(place.id)
-    ps.food += (PRODUCTION[place.kind] ?? 0) * yieldFactor
-    ps.food -= ps.population * 0.004
+    ps.food += (PRODUCTION[place.kind] ?? 0) * yieldFactor * hours
+    ps.food -= ps.population * 0.004 * hours
     if (ps.food < 0) {
       ps.food = 0
-      ps.population *= 0.995
+      ps.population *= 0.995 ** hours
     } else if (ps.food > ps.population * 0.1 && ps.population < (POPULATION_CAP[place.kind] ?? 0)) {
-      ps.population *= 1.002
+      ps.population *= 1.002 ** hours
     }
     // 農田與牧場供應最近的聚落糧食;伐木場與礦場讓它更富有.
     const supply = SUPPLY[place.kind]
@@ -108,13 +108,14 @@ export function economyHourly(ctx: SimContext): void {
       const town = nearestTown(ctx, place)
       if (town) {
         const home = ctx.placeState(town.id)
-        home.food += supply.food * yieldFactor
-        home.wealth += supply.wealth
+        home.food += supply.food * yieldFactor * hours
+        home.wealth += supply.wealth * hours
       }
     }
-    if (ps.plagueUntil > state.time) ps.population *= 0.993
+    if (ps.plagueUntil > state.time) ps.population *= 0.993 ** hours
     ps.wealth =
-      ps.wealth * 0.998 + ps.population * 0.0008 + (ps.festivalUntil > state.time ? 0.5 : 0)
+      ps.wealth * 0.998 ** hours +
+      (ps.population * 0.0008 + (ps.festivalUntil > state.time ? 0.5 : 0)) * hours
 
     const plagued = ps.plagueUntil > state.time
     const festival = ps.festivalUntil > state.time ? 2 : 1
@@ -123,7 +124,7 @@ export function economyHourly(ctx: SimContext): void {
       trading &&
       ps.wealth > 45 &&
       count(ctx, 'caravan') < caravanCap(ctx) &&
-      rng.chance(0.05 * festival)
+      rng.chance(chanceOver(0.05 * festival, hours))
     ) {
       ps.wealth -= 12
       ctx.add(createCaravan(ctx, place))
@@ -133,7 +134,7 @@ export function economyHourly(ctx: SimContext): void {
   // 還沒有城鎮時,冒險者在村莊集結.
   const large = settlements(ctx).filter((p) => p.kind === 'castle' || p.kind === 'town')
   const halls = large.length ? large : settlements(ctx).filter((p) => isTown(p.kind))
-  if (halls.length && count(ctx, 'party') < partyCap(ctx) && rng.chance(0.03)) {
+  if (halls.length && count(ctx, 'party') < partyCap(ctx) && rng.chance(chanceOver(0.03, hours))) {
     const hall = rng.pick(halls)
     const party = createParty(ctx, hall)
     ctx.add(party)
@@ -147,7 +148,7 @@ export function economyHourly(ctx: SimContext): void {
       (e) => e.kind === 'bandits' && e.campId === camp.id,
     ).length
     const wanted = ps.treasure >= 60 ? 2 : 1
-    if (gangs < wanted && rng.chance(gangs === 0 ? 0.02 : 0.05)) {
+    if (gangs < wanted && rng.chance(chanceOver(gangs === 0 ? 0.02 : 0.05, hours))) {
       ps.treasure = Math.max(0, ps.treasure - 30)
       ctx.add(createBandits(ctx, camp))
       if (gangs === 0) ctx.log('event', `Cutthroats gathered at the camp of ${camp.name}.`)
@@ -158,7 +159,11 @@ export function economyHourly(ctx: SimContext): void {
   const idlePorts = ctx.world.places.filter(
     (p) => p.kind === 'port' && canFish(ctx, p) && !fishers.some((f) => f.portId === p.id),
   )
-  if (idlePorts.length && fishers.length < 2 + ctx.state.growth.level && rng.chance(0.08)) {
+  if (
+    idlePorts.length &&
+    fishers.length < 2 + ctx.state.growth.level &&
+    rng.chance(chanceOver(0.08, hours))
+  ) {
     ctx.add(createFisher(ctx, rng.pick(idlePorts)))
   }
 }
@@ -185,14 +190,14 @@ export function ignite(ctx: SimContext, cell: number): boolean {
   return true
 }
 
-export function firesHourly(ctx: SimContext): void {
+export function firesPulse(ctx: SimContext, hours: number): void {
   const { state, rng, world } = ctx
   state.scorched = state.scorched.filter((s) => s.until > state.time)
   if (!state.fires.length) return
   const wet = isWet(state.weather.kind)
   const next: typeof state.fires = []
   for (const fire of state.fires) {
-    if ((wet && rng.chance(0.45)) || fire.until <= state.time) {
+    if ((wet && rng.chance(chanceOver(0.45, hours))) || fire.until <= state.time) {
       state.scorched.push({ cell: fire.cell, until: state.time + DAY * 8 })
       if (state.wildfire) state.wildfire.burned++
       continue
@@ -214,7 +219,8 @@ export function firesHourly(ctx: SimContext): void {
         const ny = y + dy
         if (nx < 0 || ny < 0 || nx >= world.width || ny >= world.height) continue
         const cell = ny * world.width + nx
-        if (rng.chance(FLAMMABLE[biomeAtCell(world, cell)] ?? 0)) ignite(ctx, cell)
+        if (rng.chance(chanceOver(FLAMMABLE[biomeAtCell(world, cell)] ?? 0, hours)))
+          ignite(ctx, cell)
       }
     }
   }
@@ -367,6 +373,7 @@ function updateSerpent(ctx: SimContext, m: Monster, dt: number): void {
 // ---------- 隨機事件 ----------
 
 interface WorldEvent {
+  /** 每小時發生的機率. */
   chance: (ctx: SimContext) => number
   run: (ctx: SimContext) => boolean
 }
@@ -727,9 +734,10 @@ const EVENTS: Record<string, WorldEvent> = {
   },
 }
 
-export function eventsHourly(ctx: SimContext): void {
+export function eventsPulse(ctx: SimContext, hours: number): void {
   for (const event of Object.values(EVENTS)) {
-    if (ctx.rng.chance(event.chance(ctx)) && event.run(ctx)) ctx.state.stats.events++
+    if (ctx.rng.chance(chanceOver(event.chance(ctx), hours)) && event.run(ctx))
+      ctx.state.stats.events++
   }
 }
 
