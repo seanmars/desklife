@@ -8,9 +8,9 @@
     "build:frontend": "pnpm --dir frontend build",
     "lint:frontend": "pnpm --dir frontend lint",
     "type-check:frontend": "pnpm --dir frontend type-check",
-    "dev:pg": "pnpm --dir playground dev",
-    "build:pg": "pnpm --dir playground build",
-    "lint:pg": "pnpm --dir playground lint",
-    "type-check:pg": "pnpm --dir playground type-check"
+    "dev:pg": "pnpm --dir desklife-theme dev",
+    "build:pg": "pnpm --dir desklife-theme build",
+    "lint:pg": "pnpm --dir desklife-theme lint",
+    "type-check:pg": "pnpm --dir desklife-theme type-check"
   }
 }

@@ -1,4 +1,4 @@
-# Playground
+# desklife-theme
 
 這個 project 用來測試和開發 DeskLife 的動態桌布主題.主題在這裡完成後,再移植到 `frontend/src/themes/`.
 
@@ -37,7 +37,7 @@ src/__tests__/                 Vitest 測試
 
 ## 指令
 
-在 `playground/` 執行,或在 root 使用 `pnpm dev:pg` / `build:pg` / `lint:pg` / `type-check:pg`.
+在 `desklife-theme/` 執行,或在 root 使用 `pnpm dev:pg` / `build:pg` / `lint:pg` / `type-check:pg`.
 
 | 指令 | 說明 |
 | --- | --- |

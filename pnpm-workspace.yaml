@@ -1,6 +1,6 @@
 packages:
   - frontend
-  - playground
+  - desklife-theme
 
 minimumReleaseAgeExclude:
   - '@oxfmt/binding-android-arm-eabi@0.82.0'
