@@ -1,6 +1,6 @@
 import { weatherSpeed } from './weather'
 import type { Entity, EntityKind, SimContext } from './simTypes'
-import { biomeAt, cellIndex, type Biome, type Place, type Point } from './types'
+import { biomeAt, cellIndex, isWater, type Biome, type Place, type Point } from './types'
 
 const TERRAIN_SPEED: Partial<Record<Biome, number>> = {
   forest: 0.8,
@@ -226,6 +226,12 @@ export function nearestPlace(
     }
   }
   return best
+}
+
+/** 聚落旁的站位.偏移後落在水面時 (海邊的聚落),改站在聚落的位置. */
+export function besidePlace(ctx: SimContext, place: Place, dx: number, dy: number): Point {
+  const at = { x: place.x + dx, y: place.y + dy }
+  return isWater(biomeAt(ctx.world, at.x, at.y)) ? { x: place.x, y: place.y } : at
 }
 
 export function landmassAt(ctx: SimContext, p: Point): number {

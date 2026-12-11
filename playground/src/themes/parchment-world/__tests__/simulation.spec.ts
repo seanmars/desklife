@@ -123,4 +123,21 @@ describe('persistence', () => {
       deserializeState(JSON.stringify({ format: 'parchment-world', state: { version: 1 } })),
     ).toThrow('Unsupported save version: 1')
   })
+
+  it('rejects saves that would break the running simulation', () => {
+    const broken = (change: (state: Record<string, unknown>) => void) => {
+      const file = JSON.parse(serializeState(createSimulation(world).state))
+      change(file.state)
+      return JSON.stringify(file)
+    }
+    expect(() => deserializeState(broken((state) => delete state.weather))).toThrow(
+      'Save file is missing the weather state',
+    )
+    expect(() => deserializeState(broken((state) => delete state.stats))).toThrow(
+      'Save file is missing the stats',
+    )
+    expect(() => deserializeState(broken((state) => (state.width = 1e6)))).toThrow(
+      'Save file has an invalid world size',
+    )
+  })
 })

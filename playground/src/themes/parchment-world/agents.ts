@@ -1,6 +1,7 @@
 import { daylight, isNight } from './clock'
 import { capitalize, describe, entityPower, hpPerMember, partyPower, startBattle } from './combat'
 import {
+  besidePlace,
   distance,
   effectiveSpeed,
   findAll,
@@ -57,7 +58,7 @@ function blankEntity(ctx: SimContext, at: Point, hp: number) {
 
 export function createCaravan(ctx: SimContext, home: Place): Caravan {
   return {
-    ...blankEntity(ctx, { x: home.x + 0.4, y: home.y + 0.6 }, 14),
+    ...blankEntity(ctx, besidePlace(ctx, home, 0.4, 0.6), 14),
     kind: 'caravan',
     state: 'loading',
     timer: ctx.rng.range(20, 120),
@@ -132,7 +133,13 @@ function arriveCaravan(ctx: SimContext, c: Caravan, dest: Place): void {
     ctx.fx('trade', dest.x, dest.y)
   }
   const escort = c.escortId === null ? undefined : ctx.get(c.escortId)
-  if (escort && escort.kind === 'party') {
+  // 護衛可能在途中被打散,並接了別的工作.只有仍在護送這支商隊的隊伍才領酬勞.
+  if (
+    escort &&
+    escort.kind === 'party' &&
+    escort.goal?.type === 'escort' &&
+    escort.goal.targetId === c.id
+  ) {
     escort.gold += 12
     escort.xp += 6
     escort.goal = null
@@ -171,8 +178,9 @@ export function updateCaravan(ctx: SimContext, c: Caravan, dt: number): void {
     default: {
       const dest = c.destId === null ? null : ctx.place(c.destId)
       if (!dest) {
+        // 裝貨時遇襲的商隊沒有目的地.留在原本的聚落繼續裝貨,不改成出發地.
         c.state = 'loading'
-        c.placeId = c.homeId
+        c.placeId ??= c.homeId
         return
       }
       if (isNight(ctx.state.time) && c.path.length > 3) {
@@ -200,7 +208,7 @@ export function createParty(ctx: SimContext, at: Place): Party {
   const members = ctx.rng.int(3, 4)
   const hp = members * hpPerMember(1)
   return {
-    ...blankEntity(ctx, { x: at.x - 0.5, y: at.y + 0.7 }, hp),
+    ...blankEntity(ctx, besidePlace(ctx, at, -0.5, 0.7), hp),
     kind: 'party',
     name: partyName(ctx.rng),
     state: 'idle',
@@ -359,6 +367,12 @@ function chooseGoal(ctx: SimContext, p: Party): void {
   }
   const farm = nearestPlace(ctx, p, (place) => isLivestockBuyer(place) && reachable(place))
   if (farm) {
+    // 送貨途中打了一仗或迷路時,goal 會被清掉.手上還有牲畜就優先把牠們送完.
+    const carrying = ctx.state.entities.some(
+      (e) => e.kind === 'animal' && e.ownerId === p.id && SPECIES[e.species].tame === 'capture',
+    )
+    if (carrying)
+      options.push({ weight: 6, value: { type: 'deliver', targetId: null, placeId: farm.id } })
     const prey = findNearest(
       ctx,
       p,
@@ -701,7 +715,7 @@ function escort(
 export function createBandits(ctx: SimContext, camp: Place): Bandits {
   const members = ctx.rng.int(2, 4)
   return {
-    ...blankEntity(ctx, { x: camp.x + 0.6, y: camp.y + 0.5 }, members * 8),
+    ...blankEntity(ctx, besidePlace(ctx, camp, 0.6, 0.5), members * 8),
     kind: 'bandits',
     state: 'lurk',
     timer: ctx.rng.range(10, 60),

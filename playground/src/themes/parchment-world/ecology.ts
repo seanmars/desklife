@@ -8,7 +8,6 @@ import {
   follow,
   idle,
   moveAlong,
-  moveToward,
   sameLand,
 } from './movement'
 import { SPECIES, SPECIES_LIST, type Species } from './species'
@@ -231,10 +230,11 @@ function wander(ctx: SimContext, a: Animal, speed: number, dt: number): void {
       (e): e is Entity =>
         (e.kind === 'party' || e.kind === 'caravan') && e.state === 'camp' && e.battleId === null,
     )
-    if (pack.length >= 2 && camper) {
+    if (pack.length >= 2 && camper && sameLand(ctx, a, camper)) {
       a.state = 'stalk'
       a.targetId = camper.id
       a.timer = 120
+      a.path = []
       return
     }
   }
@@ -310,7 +310,16 @@ function stalk(ctx: SimContext, a: Animal, speed: number, dt: number): void {
     )
     return
   }
-  moveToward(a, target, speed * 1.2, dt)
+  // 沿著陸路接近,不直線穿過水面.
+  if (ctx.state.time >= a.repathAt || a.path.length === 0) {
+    a.path = ctx.path('animal', a, target, { maxExpand: 600 }) ?? []
+    a.repathAt = ctx.state.time + 20
+    if (!a.path.length) {
+      a.state = 'wander'
+      return
+    }
+  }
+  moveAlong(a, speed * 1.2, dt)
 }
 
 /** 每次週期流程一次,hours 是距離上一次流程的小時數:依 logistic 成長與季節產生新個體,滅絕時偶爾從外地遷入. */

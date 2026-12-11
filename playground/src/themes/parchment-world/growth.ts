@@ -1,11 +1,12 @@
 import { createShip } from './agents'
 import { chanceOver, isNight } from './clock'
 import { capitalize, describe } from './combat'
-import { distance, effectiveSpeed, idle, moveAlong } from './movement'
+import { besidePlace, distance, effectiveSpeed, idle, moveAlong } from './movement'
 import { placeName } from './names'
 import { findPath } from './pathfinding'
 import type { Crew, CrewJob, GrowthState, PlaceState, SimContext, SimState } from './simTypes'
 import {
+  biomeAt,
   biomeAtCell,
   cellCenter,
   cellIndex,
@@ -204,16 +205,17 @@ function trimDecor(world: World): void {
   )
 }
 
-/** 砍掉離伐木場最近的 count 棵樹.裝飾只影響畫面,不影響模擬. */
-function fellTrees(world: World, place: Place, count: number): void {
+/** 砍掉離伐木場最近的 count 棵樹,回傳實際砍掉的數量.裝飾只影響畫面,不影響模擬. */
+function fellTrees(world: World, place: Place, count: number): number {
   const near = world.decor
     .map((d, index) => ({ index, d: distance(d, place), tree: TREES.includes(d.sprite) }))
     .filter((item) => item.tree && item.d < 7)
     .sort((a, b) => a.d - b.d || a.index - b.index)
     .slice(0, count)
-  if (!near.length) return
+  if (!near.length) return 0
   const gone = new Set(near.map((item) => item.index))
   world.decor = world.decor.filter((_, index) => !gone.has(index))
+  return near.length
 }
 
 /**
@@ -462,8 +464,7 @@ function createCrew(ctx: SimContext, home: Place, job: CrewJob, plan: CrewPlan):
   return {
     id: ctx.nextId(),
     kind: 'crew',
-    x: home.x + 0.5,
-    y: home.y + 0.7,
+    ...besidePlace(ctx, home, 0.5, 0.7),
     path: [],
     facing: 1,
     hp: 16,
@@ -865,8 +866,8 @@ function lumberWork(ctx: SimContext, hours: number): void {
     if (felled >= MAX_FELLED) continue
     ps.felled = felled + 1
     ps.wealth += 2
-    fellTrees(ctx.world, place, 1)
-    ctx.state.growth.revision++
+    // 附近沒有樹可以砍時,地圖沒有改變,不需要重畫靜態圖層.
+    if (fellTrees(ctx.world, place, 1) > 0) ctx.state.growth.revision++
   }
 }
 
@@ -930,7 +931,9 @@ function travel(ctx: SimContext, c: Crew, dt: number): void {
   // 升級的目標是聚落;殖民隊上岸後的目標是新聚落的位置.
   const target = c.targetId === null ? c.site : ctx.place(c.targetId)
   if (!target) return abandon(ctx, c)
-  if (distance(c, target) <= 1.3) return startBuilding(c)
+  // 殖民隊靠岸時還在水面上.先走上岸,再開始施工.
+  const ashore = !isWater(biomeAt(ctx.world, c.x, c.y))
+  if (ashore && distance(c, target) <= 1.3) return startBuilding(c)
   if (!c.path.length) {
     c.path = ctx.path('foot', c, target, { maxExpand: 6000 }) ?? []
     if (!c.path.length) return abandon(ctx, c)
@@ -983,7 +986,8 @@ export function updateCrew(ctx: SimContext, c: Crew, dt: number): void {
     if (moveAlong(c, effectiveSpeed(ctx, c, 3.2), dt)) c.state = 'work'
     return
   }
-  if (isNight(ctx.state.time)) {
+  // 剛靠岸的殖民隊還在水面上,要先上岸才能紮營.
+  if (isNight(ctx.state.time) && !isWater(biomeAt(ctx.world, c.x, c.y))) {
     c.state = 'camp'
     idle(c, dt)
     return

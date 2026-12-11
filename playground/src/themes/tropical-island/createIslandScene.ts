@@ -41,6 +41,7 @@ const SUN_AZIMUTH = 250
 const WIND_DIRECTION = new Vector2(0.8, 0.6)
 const MAX_FRAME_SECONDS = 0.1
 const REBUILD_DELAY_MS = 250
+const ASPECT_EPSILON = 0.001
 const CAMERA_SWAY_YAW = MathUtils.degToRad(2.5)
 const SHADOW_MAP_SIZE = 4096
 
@@ -147,6 +148,7 @@ export function createIslandScene(container: HTMLElement): IslandScene {
   scene.add(ocean.mesh, cloudShadows.mesh)
 
   let isletGroup: IslandGroup | null = null
+  let layoutAspect = 0
   let rebuildTimer = 0
   let elapsed = 0
   let lastFrameTime = 0
@@ -175,6 +177,7 @@ export function createIslandScene(container: HTMLElement): IslandScene {
 
   function rebuildIslets(): void {
     isletGroup?.dispose()
+    layoutAspect = camera.aspect
     const islets = layoutIsletSpecs()
     isletGroup = buildIslandGroup(islets, noise, createRng(WORLD_SEED + 3), assets, sun)
     scene.add(isletGroup.group)
@@ -209,10 +212,11 @@ export function createIslandScene(container: HTMLElement): IslandScene {
     camera.updateProjectionMatrix()
     cameraDistance = fitCameraDistance(MAIN_ISLAND.radius, camera.aspect)
     window.clearTimeout(rebuildTimer)
-    if (isletGroup) {
-      rebuildTimer = window.setTimeout(rebuildIslets, REBUILD_DELAY_MS)
-    } else {
+    if (!isletGroup) {
       rebuildIslets()
+    } else if (Math.abs(camera.aspect - layoutAspect) > ASPECT_EPSILON) {
+      // 小島的配置只跟畫面比例有關.比例沒變時 (例如 ResizeObserver 的第一次通知) 不重建.
+      rebuildTimer = window.setTimeout(rebuildIslets, REBUILD_DELAY_MS)
     }
     if (paused) render()
   }

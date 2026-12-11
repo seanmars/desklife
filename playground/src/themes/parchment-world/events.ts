@@ -342,18 +342,38 @@ export function updateMonster(ctx: SimContext, m: Monster, dt: number): void {
   }
 }
 
+/** 兩點之間的直線是否都在水面上.取樣間隔和路徑平滑的檢查一致. */
+function openWater(ctx: SimContext, from: Point, to: Point): boolean {
+  const steps = Math.max(1, Math.ceil(distance(from, to) / 0.05))
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps
+    const cell = cellIndex(ctx.world, from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t)
+    if (!isWater(biomeAtCell(ctx.world, cell))) return false
+  }
+  return true
+}
+
 function updateSerpent(ctx: SimContext, m: Monster, dt: number): void {
   if (ctx.state.time >= m.leaveAt) {
     ctx.log('event', 'The sea serpent sank back into the deep.')
     ctx.remove(m.id)
     return
   }
-  const ship = findNearest(ctx, m, 3, (e): e is Ship => e.kind === 'ship' && e.battleId === null)
+  // 只攻擊航行中的船.停泊的船沒有目的地,逃跑中的船剛脫離戰鬥.
+  const ship = findNearest(
+    ctx,
+    m,
+    3,
+    (e): e is Ship => e.kind === 'ship' && e.battleId === null && e.state === 'sail',
+  )
   if (ship && distance(m, ship) < 1) {
     startBattle(ctx, [m], [ship], `A sea serpent rose beneath ${ship.name}`)
     return
   }
-  if (ship) {
+  // 直線追船.中間隔著陸地時不追,海蛇才不會爬上岸.
+  if (ship && openWater(ctx, m, ship)) {
+    // 追擊會偏離原本的巡游路線.清掉它,之後從目前的位置重新規劃.
+    m.path = []
     moveToward(m, ship, 5, dt)
     return
   }

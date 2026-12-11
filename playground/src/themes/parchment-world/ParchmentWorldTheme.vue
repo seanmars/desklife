@@ -44,11 +44,10 @@ onMounted(() => {
   if (!container || !canvas) return
   app = createParchmentWorld(canvas, {
     storage: window.localStorage,
-    onHud: (snapshot) => {
-      if (!seedInput.value) seedInput.value = snapshot.seed
-      hud.value = snapshot
-    },
+    onHud: (snapshot) => (hud.value = snapshot),
   })
+  // createParchmentWorld 會同步送出第一份 HUD.種子只在這裡填一次,之後使用者可以清空輸入框.
+  seedInput.value = hud.value?.seed ?? ''
   app.resize(container.clientWidth, container.clientHeight)
   app.setPaused(props.paused)
   resizeObserver = new ResizeObserver(([entry]) => {

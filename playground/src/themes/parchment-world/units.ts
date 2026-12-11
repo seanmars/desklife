@@ -1,6 +1,7 @@
 import { isNight } from './clock'
 import { describe, HP_PER_GUARD, startBattle } from './combat'
 import {
+  besidePlace,
   distance,
   effectiveSpeed,
   findAll,
@@ -21,8 +22,7 @@ export function createGuards(ctx: SimContext, home: Place): Guards {
   return {
     id: ctx.nextId(),
     kind: 'guards',
-    x: home.x - 0.6,
-    y: home.y + 0.8,
+    ...besidePlace(ctx, home, -0.6, 0.8),
     path: [],
     facing: 1,
     hp: members * HP_PER_GUARD,

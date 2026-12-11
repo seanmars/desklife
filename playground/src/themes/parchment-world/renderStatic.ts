@@ -455,7 +455,15 @@ function drawVignette(ctx: CanvasRenderingContext2D, view: Viewport): void {
   }
 }
 
-export function renderStaticMap(world: World, view: Viewport, sprites: Sprites): HTMLCanvasElement {
+/**
+ * 地形底圖:羊皮紙,地形淡彩,海岸與河流.
+ * 這些只跟種子與畫面大小有關,建設不會改變它們.逐像素繪製的成本高,所以由呼叫端快取.
+ */
+export function renderTerrainLayer(
+  world: World,
+  view: Viewport,
+  sprites: Sprites,
+): HTMLCanvasElement {
   const canvas = document.createElement('canvas')
   canvas.width = view.width
   canvas.height = view.height
@@ -465,6 +473,24 @@ export function renderStaticMap(world: World, view: Viewport, sprites: Sprites):
   drawTerrainPixels(ctx, world, view)
   applyWorldTransform(ctx, view)
   drawRivers(ctx, world, view.scale)
+  return canvas
+}
+
+/** 在地形底圖上畫出會隨建設改變的部分:道路,裝飾,聚落與標籤. */
+export function renderStaticMap(
+  world: World,
+  view: Viewport,
+  sprites: Sprites,
+  terrain: HTMLCanvasElement = renderTerrainLayer(world, view, sprites),
+): HTMLCanvasElement {
+  const canvas = document.createElement('canvas')
+  canvas.width = view.width
+  canvas.height = view.height
+  const ctx = canvas.getContext('2d')!
+  ctx.imageSmoothingQuality = 'high'
+  ctx.drawImage(terrain, 0, 0)
+  applyWorldTransform(ctx, view)
+  ctx.lineJoin = 'round'
   drawRoads(ctx, world, view.scale)
   drawWorldSprites(ctx, world, sprites)
   ctx.setTransform(1, 0, 0, 1, 0, 0)

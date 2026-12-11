@@ -101,7 +101,8 @@ export function describe(ctx: SimContext, e: Entity): string {
 }
 
 function canJoin(ctx: SimContext, e: Entity): boolean {
-  if (e.battleId !== null) return false
+  // 正在逃跑的單位不會被拉回戰鬥.
+  if (e.battleId !== null || e.state === 'flee') return false
   if (e.kind === 'party')
     return e.hp > e.maxHp * 0.4 && e.state !== 'taming' && e.state !== 'exploring'
   if (e.kind === 'bandits') return true
@@ -248,6 +249,11 @@ function battleSlot(battle: Battle, index: number, count: number, side: -1 | 1):
 function flee(ctx: SimContext, e: Entity, battle: Battle, enemies: Entity[]): void {
   e.battleId = null
   e.state = 'flee'
+  // 逃走的單位退出戰鬥:不再受傷,不再計入戰力,也不會被拉回站位.
+  battle.sideA = battle.sideA.filter((id) => id !== e.id)
+  battle.sideB = battle.sideB.filter((id) => id !== e.id)
+  // 動物的 flee 狀態在 timer 歸零時結束,和 ecology 的 startFlee 一致.
+  if (e.kind === 'animal') e.timer = 30
   const angle = Math.atan2(e.y - battle.y, e.x - battle.x) + ctx.rng.range(-0.5, 0.5)
   const target = { x: e.x + Math.cos(angle) * 5, y: e.y + Math.sin(angle) * 5 }
   e.path = ctx.path(e.kind === 'ship' ? 'ship' : 'foot', e, target, { maxExpand: 400 }) ?? []

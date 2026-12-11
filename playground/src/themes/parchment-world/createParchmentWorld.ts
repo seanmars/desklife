@@ -2,9 +2,15 @@ import { loadSprites, type Sprites } from './assets'
 import { formatClock, dayOf, seasonOf } from './clock'
 import { growthSummary, type GrowthSummary } from './growth'
 import { inspectAt, type Inspection } from './inspect'
-import { deserializeState, loadFromStorage, saveToStorage, serializeState } from './persistence'
+import {
+  AUTOSAVE_KEY,
+  deserializeState,
+  loadFromStorage,
+  saveToStorage,
+  serializeState,
+} from './persistence'
 import { randomSeed } from './random'
-import { renderStaticMap } from './renderStatic'
+import { renderStaticMap, renderTerrainLayer } from './renderStatic'
 import { createDynamicLayer, type DynamicLayer } from './renderDynamic'
 import { createSimulation, type Simulation } from './simulation'
 import type { LogEntry } from './simTypes'
@@ -67,6 +73,8 @@ export function createParchmentWorld(
   let dynamic: DynamicLayer | null = null
   let staticLayer: HTMLCanvasElement | null = null
   let staticKey = ''
+  let terrainLayer: HTMLCanvasElement | null = null
+  let terrainKey = ''
   let lastStaticAt = 0
   let view: Viewport | null = null
   let cssSize = { width: 0, height: 0 }
@@ -80,7 +88,10 @@ export function createParchmentWorld(
   let disposed = false
 
   function restoreOrCreate(): Simulation {
-    const saved = storage ? loadFromStorage(storage) : null
+    // 接續上次的進度.沒有自動存檔時 (例如舊版留下的資料) 改讀手動存檔.
+    const saved = storage
+      ? (loadFromStorage(storage, AUTOSAVE_KEY) ?? loadFromStorage(storage))
+      : null
     if (saved) {
       const world = generateWorld(saved.seed, saved.width, saved.height)
       return createSimulation(world, saved)
@@ -90,9 +101,16 @@ export function createParchmentWorld(
 
   function rebuildStatic(): void {
     if (!sprites || !view) return
-    const key = `${sim.world.seed}:${view.width}x${view.height}:${sim.state.growth.revision}`
+    const size = `${view.width}x${view.height}`
+    const key = `${sim.world.seed}:${size}:${sim.state.growth.revision}`
     if (key === staticKey) return
-    staticLayer = renderStaticMap(sim.world, view, sprites)
+    // 地形底圖只跟世界與畫面大小有關.建設只重畫道路,裝飾,聚落與標籤.
+    const terrainFor = `${sim.world.seed}:${sim.world.width}x${sim.world.height}:${size}`
+    if (!terrainLayer || terrainFor !== terrainKey) {
+      terrainLayer = renderTerrainLayer(sim.world, view, sprites)
+      terrainKey = terrainFor
+    }
+    staticLayer = renderStaticMap(sim.world, view, sprites, terrainLayer)
     staticKey = key
     lastStaticAt = performance.now()
   }
@@ -173,7 +191,11 @@ export function createParchmentWorld(
     pushHud()
   }
 
-  const autosave = setInterval(() => storage && saveToStorage(storage, sim.state), AUTOSAVE_MS)
+  function autosave(): void {
+    if (storage) saveToStorage(storage, sim.state, AUTOSAVE_KEY)
+  }
+
+  const autosaveTimer = setInterval(autosave, AUTOSAVE_MS)
 
   loadSprites().then((loaded) => {
     if (disposed) return
@@ -190,7 +212,7 @@ export function createParchmentWorld(
     },
     restart() {
       setSimulation(createSimulation(generateWorld(sim.world.seed)))
-      if (storage) saveToStorage(storage, sim.state)
+      autosave()
     },
     setSpeed(value) {
       speed = value
@@ -234,8 +256,8 @@ export function createParchmentWorld(
       disposed = true
       cancelAnimationFrame(raf)
       clearTimeout(rebuildTimer)
-      clearInterval(autosave)
-      if (storage) saveToStorage(storage, sim.state)
+      clearInterval(autosaveTimer)
+      autosave()
     },
   }
 }
